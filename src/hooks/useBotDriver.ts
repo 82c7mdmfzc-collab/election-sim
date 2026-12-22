@@ -2,9 +2,8 @@
  * useBotDriver — drives computer-controlled seats in Solo mode.
  *
  * Mounted once in GameShell. When it's a bot seat's turn during PLANNING, it
- * waits a short "thinking" beat, asks bot.ts for a plan, and applies it through
- * the SAME store actions a human uses (allocate → submitTurn). No special
- * resolution path — computer opponents play by the identical rules.
+ * waits a short "thinking" beat, then submits the plan from game/campaign.ts. Bots
+ * plan from the public board only and are priced by the same code as a human.
  *
  * The per-seat key (`turn:index`) plus setting the guard inside the timeout makes
  * this fire exactly once per bot turn, even under React StrictMode double-invoke.
@@ -12,7 +11,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useGameStore } from '../game/store';
-import { planBotTurn } from '../game/bot';
+import { planBot } from '../game/campaign';
 
 export function useBotDriver(): void {
   const phase = useGameStore((s) => s.phase);
@@ -39,8 +38,7 @@ export function useBotDriver(): void {
       if (store.phase !== 'PLANNING' || !cur?.isBot || cur.id !== active.id) return;
       playedRef.current = key;
 
-      const moves = planBotTurn(store, active.id, active.botDifficulty ?? 'medium');
-      for (const m of moves) store.allocate(m.kind, m.targetId, m.rungs);
+      store.setPlan(active.id, planBot(store, active));
       store.submitTurn();
     }, delay);
 
