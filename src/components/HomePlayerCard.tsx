@@ -55,7 +55,7 @@ export function HomePlayerCard({ onOpen }: { onOpen: () => void }) {
           </span>
         ) : (
           <span className="player-card__hint">
-            {signedIn ? 'View progress & rewards' : 'Sign in to save progress'}
+            {signedIn ? 'View progress & rewards' : 'Sign in to sync progress'}
           </span>
         )}
         <span className="player-card__funds">

@@ -725,7 +725,7 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
   return (
     <div className="shop native-screen">
       <div className="shop__header">
-        <BackButton onClick={onBack} silent className="native-only" />
+        <BackButton onClick={onBack} silent className="game-only" />
         <h1 className="shop__title">Store</h1>
         <span className="shop__balance">
           <span className="coin-inline" aria-hidden />
@@ -733,7 +733,7 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
         </span>
       </div>
 
-      <div className="shop__tabs native-only" role="tablist" aria-label="Store sections">
+      <div className="shop__tabs game-only" role="tablist" aria-label="Store sections">
         {[
           ['funds', 'Funds'],
           ['recruit', 'Recruit'],

@@ -12,10 +12,11 @@
  * running the action immediately.
  */
 
-import { useEffect, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDismissable } from '../../hooks/useDismissable';
 import { ModalCloseContext } from './modalCloseContext';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 export function Modal({ onClose, label, className, panelClassName, children }: {
   onClose: () => void;
@@ -29,11 +30,8 @@ export function Modal({ onClose, label, className, panelClassName, children }: {
 }) {
   const { closing, requestClose } = useDismissable(onClose);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [requestClose]);
+  const panelRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(panelRef, requestClose);
 
   return createPortal(
     <div
@@ -44,6 +42,8 @@ export function Modal({ onClose, label, className, panelClassName, children }: {
       onClick={() => requestClose()}
     >
       <div
+        ref={panelRef}
+        tabIndex={-1}
         className={`ui-modal__panel${panelClassName ? ` ${panelClassName}` : ''}`}
         onClick={(e) => e.stopPropagation()}
       >

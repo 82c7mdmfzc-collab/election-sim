@@ -1,3 +1,4 @@
+/** Shared board HUD for browser and native apps; platform services stay separate. */
 import { useMemo, useState } from 'react';
 import { CANDIDATE_MAP, groupImageUrl } from '../game/candidates';
 import { STATE_GROUPS, groupDisplayName } from '../game/config';
@@ -14,6 +15,7 @@ import type { TurnTimerState } from '../game/useTurnTimer';
 import { AudioManager } from '../utils/audioManager';
 import { CampaignCoach } from './CampaignCoach';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ClearPlanButton } from './ClearPlanButton';
 import { HelpButton } from './HelpButton';
 import { SfxVolumeBar, MusicVolumeBar } from './MuteButton';
 import { PlayerProfileModal } from './PlayerProfileModal';
@@ -21,13 +23,17 @@ import { Portrait } from './Portrait';
 import { ResolutionRecap } from './PhaseFooter';
 import { Sidebar } from './Sidebar';
 import { WalletDrawer } from './WalletDrawer';
-import { CloseIcon } from './icons';
+import { CloseIcon, GlobeIcon, RankingsIcon } from './icons';
+import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
 import { Sheet } from './ui/Sheet';
 
 type NativeSheet = 'national' | 'state' | 'options' | 'wallet' | null;
 
 interface NativeGameHudProps {
+  onNewGame: () => void;
   timer: TurnTimerState;
+  onHome: () => void;
+  onAbandon: () => void;
   highlightedGroupId: string | null;
   onHighlightGroup: (id: string | null) => void;
 }
@@ -65,7 +71,7 @@ function NativeTurnButton() {
     setConfirming(true);
   }
 
-  if (phase === 'RESOLUTION') return null;
+  if (phase !== 'PLANNING') return null;
 
   return (
     <>
@@ -78,7 +84,7 @@ function NativeTurnButton() {
       >
         <span className="native-turn-button__label">
           {multiplayerMode === 'online'
-            ? (alreadySubmitted ? 'Wait' : 'End')
+            ? (alreadySubmitted ? 'Waiting' : 'End Turn')
             : 'End Turn'}
         </span>
         {pending.length > 0 && (
@@ -87,11 +93,11 @@ function NativeTurnButton() {
           </span>
         )}
       </button>
-      {confirming && (
+      {confirming && !alreadySubmitted && (
         <ConfirmDialog
           message={pending.length === 0
-            ? 'End your turn without campaigning? You still have funds to spend.'
-            : 'Lock in your moves and end your turn?'}
+            ? 'End your turn without campaigning? Unspent funds carry over to your next turn.'
+            : `Commit your plan for $${pending.reduce((sum, p) => sum + p.cost, 0).toFixed(0)}k and end your turn? Unspent funds carry over.`}
           confirmLabel="End turn"
           cancelLabel="Keep planning"
           onConfirm={doSubmit}
@@ -102,20 +108,27 @@ function NativeTurnButton() {
   );
 }
 
-function NativeTopRibbon({ timer, onOptions }: {
+function NativeTopRibbon({ timer, onOptions, onHome, onAbandon, onProfile }: {
+  onProfile: (id: string) => void;
   timer: TurnTimerState;
   onOptions: () => void;
+  onHome: () => void;
+  onAbandon: () => void;
 }) {
   const turn = useGameStore((s) => s.turn);
+  const gameId = useGameStore((s) => s.gameId);
+  const activePlayerIndex = useGameStore((s) => s.activePlayerIndex);
   const phase = useGameStore((s) => s.phase);
   const hungColleges = useGameStore((s) => s.hungColleges);
   const electionScheduled = useGameStore((s) => s.electionScheduled);
   const tickerDone = useGameStore((s) => s.resolutionTickerDone);
-  const abortGame = useGameStore((s) => s.abortGame);
+  const multiplayerMode = useGameStore((s) => s.multiplayerMode);
   const result = useElectoralResult();
   const pending = useActivePending();
 
-  const leaderEV = Math.max(0, ...Object.values(result.evByPlayer));
+  const players = useGameStore((s) => s.players);
+  const colors = usePlayerColors();
+  const activePlayer = useActivePlayer();
   // The "tap a state" prompt guides only until the first move is queued; after
   // that the queued chips in the dock carry the state, so drop the extra layer.
   const showInstruction =
@@ -132,9 +145,10 @@ function NativeTopRibbon({ timer, onOptions }: {
       <button
         type="button"
         className="native-corner native-corner--left"
-        onClick={() => { AudioManager.play('confirm'); abortGame(); }}
+        onClick={() => { AudioManager.play('click'); if (multiplayerMode === 'online') onAbandon(); else onHome(); }}
+        title={multiplayerMode === 'online' ? 'Leave online game' : 'Save campaign and return Home'}
       >
-        Exit
+        {multiplayerMode === 'online' ? 'Exit' : 'Home'}
       </button>
       <button
         type="button"
@@ -145,22 +159,26 @@ function NativeTopRibbon({ timer, onOptions }: {
       </button>
 
       <div className="native-game-ribbon" aria-label="Turn status">
-        <div className="native-game-ribbon__brand">
-          <strong>Elector</strong>
-          <span>270 to win</span>
+        <div className="game-scoreboard" aria-label="Electoral votes">
+          {players.filter((p) => !p.eliminated).map((p) => (
+            <button type="button" onClick={() => { AudioManager.play('click'); onProfile(p.id); }} aria-label={`View ${p.name}, ${result.evByPlayer[p.id] ?? 0} electoral votes`} key={p.id} className={`game-scoreboard__player${p.id === activePlayer?.id ? ' is-active' : ''}`} style={{ ['--p-color' as string]: colors[p.id]?.hex }}>
+              <Portrait className="game-scoreboard__portrait" src={CANDIDATE_MAP[p.candidateId]?.portraitUrl ?? ''} initials={p.name.slice(0,2)} name={p.name} />
+              <span className="game-scoreboard__name">{p.name}</span>
+              <strong>{result.evByPlayer[p.id] ?? 0}<small> EV</small></strong>
+              <span className="game-scoreboard__progress" aria-hidden="true"><i style={{ width: `${Math.min(100, (result.evByPlayer[p.id] ?? 0) / 270 * 100)}%` }} /></span>
+            </button>
+          ))}
         </div>
         <div className="native-game-ribbon__center">
-          <span className="native-game-ribbon__turn">Turn {turn}</span>
-          <span className="native-game-ribbon__clock">
-            {timer.display ?? `${leaderEV}`.padStart(3, '0')}
-          </span>
+          <span className="native-game-ribbon__turn">Round {turn}</span>
+          <span className="native-game-ribbon__clock">{timer.display ?? '270 TO WIN'}</span>
           {hungColleges > 0 && <span className="native-game-ribbon__hung">{hungColleges} hung</span>}
         </div>
         <div className="native-game-ribbon__phase">
           {electionScheduled && phase === 'PLANNING' ? 'Election after this round' : phaseLabel(phase)}
         </div>
       </div>
-      <NativeTurnButton />
+      <NativeTurnButton key={`${gameId}:${turn}:${activePlayerIndex}:${phase}`} />
       {showInstruction && (
         <div className="native-game-instruction">{instruction}</div>
       )}
@@ -172,10 +190,10 @@ function NativeActionStack({ onOpen }: { onOpen: (sheet: NativeSheet) => void })
   return (
     <div className="native-action-stack" data-tut="explore" aria-label="Game menus">
       <button type="button" className="native-round-action" onClick={() => { AudioManager.play('click'); onOpen('national'); }}>
-        <span>National</span>
+        <GlobeIcon size={20} /><span>National</span>
       </button>
       <button type="button" className="native-round-action" onClick={() => { AudioManager.play('click'); onOpen('state'); }}>
-        <span>Coalitions</span>
+        <RankingsIcon size={20} /><span>Coalitions</span>
       </button>
     </div>
   );
@@ -189,7 +207,6 @@ function NativePlayerTray({
   onOpenWallet: () => void;
 }) {
   const phase = useGameStore((s) => s.phase);
-  const players = useGameStore((s) => s.players);
   const activePlayer = useActivePlayer();
   const pending = useActivePending();
   const cash = useActiveNationalCash();
@@ -197,10 +214,9 @@ function NativePlayerTray({
   const colors = usePlayerColors();
   const cancelAllocation = useGameStore((s) => s.cancelAllocation);
 
-  const active = players.filter((p) => !p.eliminated);
-  const opponents = active.filter((p) => p.id !== activePlayer?.id);
   const candidate = activePlayer ? CANDIDATE_MAP[activePlayer.candidateId] : null;
   const totalCommitted = pending.reduce((s, p) => s + p.cost, 0);
+  const displayedCash = useAnimatedNumber(cash, 200);
   const chips = useMemo(
     () => Object.entries(pending.reduce<Record<string, { kind: 'state' | 'national'; rungs: number; cost: number }>>(
       (acc, p) => {
@@ -218,78 +234,17 @@ function NativePlayerTray({
 
   return (
     <div className="native-player-dock">
-      <div className="native-opponent-chips">
-        {opponents.map((p) => {
-          const c = CANDIDATE_MAP[p.candidateId];
-          return (
-            <button
-              type="button"
-              key={p.id}
-              className="native-opponent-chip native-opponent-chip--avatar"
-              style={{ ['--p-color' as string]: colors[p.id]?.hex }}
-              onClick={() => { AudioManager.play('click'); onOpenProfile(p.id); }}
-              title={`${p.name} · ${result.evByPlayer[p.id] ?? 0} EV`}
-              aria-label={`View ${p.name}`}
-            >
-              <Portrait
-                className="native-opponent-chip__portrait"
-                src={c?.portraitUrl ?? ''}
-                initials={c?.portrait ?? p.name.slice(0, 2)}
-                name={p.name}
-              />
-            </button>
-          );
-        })}
-      </div>
-
-      <button
-        type="button"
-        className="native-active-tray"
-        style={{ ['--p-color' as string]: colors[activePlayer.id]?.hex }}
-        onClick={(e) => {
-          AudioManager.play('click');
-          if ((e.target as HTMLElement).closest('.native-active-tray__cash')) {
-            onOpenWallet();
-          } else {
-            onOpenProfile(activePlayer.id);
-          }
-        }}
-        title={`View ${activePlayer.name}`}
-      >
-        <div className="native-active-tray__score">
-          <strong>{result.evByPlayer[activePlayer.id] ?? 0}</strong>
-          <span>Electors</span>
-        </div>
-        <div className="native-active-tray__portrait">
-          <Portrait
-            className="native-active-tray__img"
-            src={candidate.portraitUrl}
-            initials={candidate.portrait}
-            name={activePlayer.name}
-          />
-        </div>
-        <div
-          className="native-active-tray__cash"
-          role="button"
-          tabIndex={0}
-          onClick={(e) => {
-            e.stopPropagation();
-            AudioManager.play('click');
-            onOpenWallet();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.stopPropagation();
-              AudioManager.play('click');
-              onOpenWallet();
-            }
-          }}
-        >
-          <span>{activePlayer.name}</span>
-          <strong>${cash.toFixed(0)}k</strong>
+      <div className="native-active-tray" style={{ ['--p-color' as string]: colors[activePlayer.id]?.hex }}>
+        <button type="button" className="game-player-identity" onClick={() => { AudioManager.play('click'); onOpenProfile(activePlayer.id); }} aria-label={`View ${activePlayer.name}`}>
+          <Portrait className="native-active-tray__img" src={candidate.portraitUrl} initials={candidate.portrait} name={activePlayer.name} />
+          <span><small>YOUR CAMPAIGN</small><strong>{activePlayer.name}</strong></span>
+        </button>
+        <div className="native-active-tray__score"><strong>{result.evByPlayer[activePlayer.id] ?? 0}</strong><span>Electors</span></div>
+        <button type="button" className="native-active-tray__cash" onClick={() => { AudioManager.play('click'); onOpenWallet(); }} aria-label={`Available budget $${cash.toFixed(0)}k. Open coalition reserves`}>
+          <span>Available budget</span><strong>${displayedCash.toFixed(0)}k</strong>
           {totalCommitted > 0 && <em>${totalCommitted.toFixed(0)}k queued</em>}
-        </div>
-      </button>
+        </button>
+      </div>
 
       <div className="native-alloc-rail" aria-label="Queued allocations">
         {chips.length === 0 ? (
@@ -302,12 +257,14 @@ function NativePlayerTray({
               className="native-alloc-chip"
               onClick={() => { AudioManager.play('quit'); cancelAllocation(item.kind, tid); }}
               title={`Tap to clear ${tid}`}
+              aria-label={`Cancel moves in ${tid}`}
             >
               <span className="native-alloc-chip__x" aria-hidden><CloseIcon size={13} /></span>
               {tid} +{item.rungs} · ${item.cost.toFixed(0)}k
             </button>
           ))
         )}
+        <ClearPlanButton />
       </div>
     </div>
   );
@@ -401,17 +358,20 @@ function NativeStateGroupProgressList({
 function NativeGameSheet({
   sheet,
   onClose,
+  onAbandon,
   highlightedGroupId,
   onHighlightGroup,
   walletPlayerId,
+  onNewGame,
 }: {
   sheet: NativeSheet;
   onClose: () => void;
+  onAbandon: () => void;
   highlightedGroupId: string | null;
   onHighlightGroup: (id: string | null) => void;
   walletPlayerId: string | null;
+  onNewGame: () => void;
 }) {
-  const abortGame = useGameStore((s) => s.abortGame);
   const colors = usePlayerColors();
 
   if (!sheet) return null;
@@ -472,8 +432,9 @@ function NativeGameSheet({
             <MusicVolumeBar />
             <div className="native-game-options__row">
               <HelpButton />
-              <button type="button" className="native-game-options__button" onClick={() => { AudioManager.play('confirm'); abortGame(); }}>
-                <CloseIcon size={16} /> Exit Game
+              <button type="button" className="native-game-options__button" onClick={onNewGame}>New campaign</button>
+              <button type="button" className="native-game-options__button" onClick={() => { AudioManager.play('click'); onAbandon(); }}>
+                <CloseIcon size={16} /> Abandon campaign
               </button>
             </div>
           </div>
@@ -498,7 +459,7 @@ function NativeResolutionSheet() {
   );
 }
 
-export function NativeGameHud({ timer, highlightedGroupId, onHighlightGroup }: NativeGameHudProps) {
+export function NativeGameHud({ timer, highlightedGroupId, onHighlightGroup, onHome, onAbandon, onNewGame }: NativeGameHudProps) {
   const phase = useGameStore((s) => s.phase);
   const isOpeningCampaign = useGameStore((s) => s.isOpeningCampaign);
   const activePlayer = useActivePlayer();
@@ -510,7 +471,6 @@ export function NativeGameHud({ timer, highlightedGroupId, onHighlightGroup }: N
   // controlled via the Music dial in the options sheet.
 
   function openSheet(next: NativeSheet) {
-    AudioManager.play('click');
     setSheet((current) => (current === next ? null : next));
   }
 
@@ -520,8 +480,8 @@ export function NativeGameHud({ timer, highlightedGroupId, onHighlightGroup }: N
   }
 
   return (
-    <div className="native-game-hud native-only">
-      <NativeTopRibbon timer={timer} onOptions={() => openSheet('options')} />
+    <div className="native-game-hud game-only">
+      <NativeTopRibbon onProfile={setProfilePlayerId} timer={timer} onOptions={() => openSheet('options')} onHome={onHome} onAbandon={onAbandon} />
       {phase === 'PLANNING' && (
         <>
           {!isOpeningCampaign && (
@@ -540,9 +500,11 @@ export function NativeGameHud({ timer, highlightedGroupId, onHighlightGroup }: N
       <NativeGameSheet
         sheet={sheet}
         onClose={closeSheet}
+        onAbandon={onAbandon}
         highlightedGroupId={highlightedGroupId}
         onHighlightGroup={onHighlightGroup}
         walletPlayerId={activePlayer?.id ?? null}
+        onNewGame={onNewGame}
       />
       {profilePlayerId && (
         <PlayerProfileModal

@@ -1,5 +1,34 @@
 # Elector Update Log
 
+## Version 1.2.1 — Campaign Quality of Life
+
+Date: 2026-10-21
+
+### Player-facing changes
+
+- Local campaigns now retain their phase and queued moves across reloads. Returning guests can resume instead of starting another opening campaign.
+- Added Home navigation during local play, with the remaining turn time preserved while away, and a saved-campaign summary on Home.
+- Fixed the web Home avatar stretching across the account card and hiding the player details.
+- Added confirmation before replacing or abandoning a campaign. Solo, Daily Race, and pass-and-play setup keep the save until the player confirms starting a replacement.
+- Added Clear plan on web and native layouts, returning all queued spending to the correct wallets.
+- End-turn confirmation shows the committed cost and explains that unspent funds carry over.
+- Shared dialogs and sheets keep keyboard focus inside, restore focus on close, and handle Escape and Android Back.
+- Fixed Unlimited inheriting a previous timer, stale turn confirmations surviving player changes, and editing an online plan after submission.
+- Daily Race saves retain the original challenge date when resumed after midnight.
+
+### Verification
+
+- Regression coverage for local phase restoration, queued moves, timer pause/resume, refunds, submitted-plan locking, and Daily Race dates.
+- Unit suite, lint, TypeScript, and production build.
+- Browser checks of guest onboarding, saving/resuming after reload, clear-plan refunds, keyboard navigation, and replacement cancellation.
+- Eight native landscape sizes, including clear-plan controls and Home/save navigation on compact phones and tablets.
+
+### Notes
+
+- iOS version 1.2.1 (build 6) uploaded to TestFlight on 2026-10-21; delivery UUID `ab659877-b0c5-45f6-bce3-093bb75f570a`.
+- Existing saves from older builds that omitted the phase cannot be reliably reconstructed.
+- Online matches continue to restore their phase from the server.
+
 ## Version 1.2.0 — Mobile, Ads & Performance
 
 Date: 2026-07-17

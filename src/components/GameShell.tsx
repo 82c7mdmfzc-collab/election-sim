@@ -1,23 +1,7 @@
-/**
- * GameShell — the tactical layout grid:
- *
- *   ┌───────────────────────────────────────────┐
- *   │  HeaderHud (+ WalletDrawer)                │
- *   ├──────────────────────────────┬────────────┤
- *   │  MapStage (centered map)      │  Sidebar   │
- *   ├──────────────────────────────┴────────────┤
- *   │  PhaseFooter                               │
- *   └───────────────────────────────────────────┘
- *
- * ElectionOverlay and the blind HandoffCurtain float above the grid.
- */
+/** Map-led game stage with one shared command HUD and contextual drawers. */
 
 import { useState } from 'react';
 import { ElectionMap, ElectionOverlay } from './ElectionMap';
-import { HeaderHud } from './HeaderHud';
-import { StateGroupBar } from './StateGroupBar';
-import { Sidebar } from './Sidebar';
-import { PhaseFooter } from './PhaseFooter';
 import { NativeGameHud } from './NativeGameHud';
 import { HandoffCurtain } from './HandoffCurtain';
 import { RoundResolution } from './RoundResolution';
@@ -26,7 +10,7 @@ import { SecuredToast } from './SecuredToast';
 import { WaitingOnPlayers } from './WaitingOnPlayers';
 import { OpeningCampaignMissions } from './OpeningCampaignMissions';
 import { OnboardingDriver } from './onboarding/OnboardingDriver';
-import { RestartIcon } from './icons';
+import { ConfirmDialog } from './ConfirmDialog';
 import { isGuidedOnboardingDone } from '../utils/localPrefs';
 import { isNativeRuntime } from '../utils/platform';
 import { useActivePlayer, useGameStore } from '../game/store';
@@ -34,7 +18,6 @@ import { useTurnTimer } from '../game/useTurnTimer';
 import { useMultiplayerSync } from '../hooks/useMultiplayerSync';
 import { useBotDriver } from '../hooks/useBotDriver';
 import { STATE_GROUPS } from '../game/config';
-import { AudioManager } from '../utils/audioManager';
 import { useConnectionStatus } from '../utils/connectionStatus';
 
 // Null-render wrapper so useMultiplayerSync respects rules-of-hooks
@@ -57,9 +40,9 @@ function ConnectionBanner() {
   );
 }
 
-export function GameShell() {
+export function GameShell({ onHome, onNewGame }: { onHome: () => void; onNewGame: () => void }) {
   const phase = useGameStore((s) => s.phase);
-  const reset = useGameStore((s) => s.reset);
+  const abortGame = useGameStore((s) => s.abortGame);
   const multiplayerMode = useGameStore((s) => s.multiplayerMode);
   const isOpeningCampaign = useGameStore((s) => s.isOpeningCampaign);
   const activePlayer = useActivePlayer();
@@ -71,7 +54,7 @@ export function GameShell() {
   const stageKey = `${phase}:${activePlayer?.id ?? 'none'}`;
 
   const [highlightedGroupId, setHighlightedGroupId] = useState<string | null>(null);
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [confirmExit, setConfirmExit] = useState<'abandon' | 'new' | null>(null);
 
   const highlightedStateIds = highlightedGroupId
     ? new Set(STATE_GROUPS.find((g) => g.id === highlightedGroupId)?.members ?? [])
@@ -82,65 +65,22 @@ export function GameShell() {
       {multiplayerMode === 'online' && <MultiplayerSyncEffect />}
       {multiplayerMode === 'online' && <ConnectionBanner />}
 
-      <div className="shell__top">
-        <HeaderHud timer={timer} />
-        <StateGroupBar
-          highlightedGroupId={highlightedGroupId}
-          onHighlight={setHighlightedGroupId}
-        />
-      </div>
-
       <main className="shell__main" key={stageKey}>
         <div className="shell__stage">
           {phase === 'ELECTION'
             ? <ElectionOverlay />
             : <ElectionMap highlightedStateIds={highlightedStateIds} />}
         </div>
-        <div className={`shell__panel${panelOpen ? ' is-open' : ''}`}>
-          <button
-            type="button"
-            className="shell__panel-handle"
-            onClick={() => { AudioManager.play('click'); setPanelOpen(false); }}
-            aria-label="Close panel"
-          >
-            <span className="shell__panel-grip" />
-          </button>
-          <Sidebar />
-        </div>
       </main>
 
       <NativeGameHud
         timer={timer}
+        onHome={onHome}
+        onAbandon={() => setConfirmExit('abandon')}
+        onNewGame={() => setConfirmExit('new')}
         highlightedGroupId={highlightedGroupId}
         onHighlightGroup={setHighlightedGroupId}
       />
-
-      {/* Mobile-only: backdrop + FAB to open the National Groups panel sheet. */}
-      {panelOpen && (
-        <div
-          className="shell__panel-backdrop"
-          onClick={() => { AudioManager.play('quit'); setPanelOpen(false); }}
-        />
-      )}
-      <button
-        type="button"
-        className="shell__panel-toggle"
-        onClick={() => { AudioManager.play('click'); setPanelOpen((o) => !o); }}
-      >
-        Groups
-      </button>
-
-      <PhaseFooter />
-
-      <button
-        type="button"
-        className="shell__reset"
-        onClick={() => { AudioManager.play('click'); reset(); }}
-        title="New game"
-        aria-label="New game"
-      >
-        <RestartIcon size={18} />
-      </button>
 
       <WaitingOnPlayers />
       <RoundResolution />
@@ -149,6 +89,21 @@ export function GameShell() {
       <HandoffCurtain />
       <OpeningCampaignMissions />
       {showGuide && <OnboardingDriver />}
+      {confirmExit && (
+        <ConfirmDialog
+          message={multiplayerMode === 'online'
+            ? 'Leave this online game? You will forfeit the match.'
+            : 'Abandon this campaign? Your saved game will be lost. Choose Home to save it for later.'}
+          confirmLabel={confirmExit === 'new' ? 'Start new game' : 'Abandon campaign'}
+          cancelLabel="Keep playing"
+          onCancel={() => setConfirmExit(null)}
+          onConfirm={() => {
+            abortGame();
+            if (confirmExit === 'new') onNewGame();
+            else onHome();
+          }}
+        />
+      )}
     </div>
   );
 }

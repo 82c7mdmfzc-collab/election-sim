@@ -1,0 +1,33 @@
+name: Configure Supabase Auth SMTP
+
+# One-off/manual production auth configuration. Requires a verified Resend
+# sender domain and the repo secrets below.
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: configure-auth-smtp
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_REF: rwavsfyjjqfwefabcfvv
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      SMTP_ADMIN_EMAIL: no-reply@playelector.com
+      SMTP_SENDER_NAME: Elector
+      SMTP_HOST: smtp.resend.com
+      SMTP_PORT: '465'
+      SMTP_USER: resend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Configure Auth SMTP
+        run: npm run supabase:auth:smtp

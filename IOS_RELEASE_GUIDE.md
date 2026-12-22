@@ -1,14 +1,16 @@
 # Elector iOS TestFlight Release Guide
 
-Current as of 2026-06-28.
+Current as of 2026-10-21.
 
 ## Current State
 
 - Bundle ID: `com.playelector.app`
 - Display name: `Elector`
-- Marketing version: `1.0.0`
-- Latest uploaded build: `25`
-- Latest upload delivery UUID: `e8aabaf6-9dea-4b02-a7db-e998854d690a`
+- Marketing version: `1.2.1`
+- Latest uploaded build: `6`
+- Latest upload delivery UUID: `ab659877-b0c5-45f6-bce3-093bb75f570a`
+- Latest release archive: `src-tauri/gen/apple/build/elector-1.2.1-qol.xcarchive`
+- Latest exported IPA: `src-tauri/gen/apple/build/export-1.2.1-qol/Elector.ipa`
 - Generated Xcode project: `src-tauri/gen/apple`
 - App Store Connect API key path expected by scripts: `~/.appstoreconnect/private_keys/AuthKey_K7JZWQB6L4.p8`
 - Team ID used by upload script: `NSUP6D9BX5`
@@ -42,7 +44,7 @@ What `scripts/ios-upload.sh` does:
 - Patches the generated Xcode project via `scripts/ios-prepare-gen.sh`.
 - Bumps `bundle.iOS.bundleVersion` in `src-tauri/tauri.conf.json`.
 - Commits and pushes the build-number bump to `main`.
-- Archives the app with automatic signing.
+- Archives the app with the App Store distribution certificate and provisioning profile.
 - Verifies critical plist values: OAuth URL scheme, fullscreen landscape iPad policy.
 - Exports `src-tauri/gen/apple/build/export/Elector.ipa`.
 - Uploads the IPA to App Store Connect with `altool`.
@@ -56,7 +58,7 @@ Open `src-tauri/gen/apple/election-sim.xcodeproj` only when debugging.
 - Target display name: `Elector`
 - Bundle Identifier: `com.playelector.app`
 - Signing Team: `NSUP6D9BX5`
-- Signing: automatic
+- Release signing: manual, using `Elector App Store Distribution`
 - Deployment target: iOS `15.0` or newer
 - Orientations: landscape left/right only, with `UIRequiresFullScreen = true`
 - URL scheme: `com.playelector.app`

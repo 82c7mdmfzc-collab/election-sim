@@ -1,3 +1,4 @@
+import { CandidateSpotlight } from './CandidateSpotlight';
 /**
  * CandidateSelect — the local pass-and-play SETUP screen (2–4 players).
  *
@@ -11,6 +12,7 @@ import { CANDIDATES, isCandidateAvailable, type CandidateDef } from '../game/can
 import { normalizeCandidateMasteryEntry } from '../game/candidateMastery';
 import { playerColorHex } from '../game/playerColors';
 import { useGameStore } from '../game/store';
+import { useCampaignStart } from '../hooks/useCampaignStart';
 import { useProfile } from '../hooks/useProfile';
 import { AudioManager } from '../utils/audioManager';
 import { BackButton } from './BackButton';
@@ -76,6 +78,8 @@ export function CandidateSelect({ onBack, onOpenShop }: CandidateSelectProps) {
     });
   }
 
+  const { requestStart, confirmation } = useCampaignStart();
+
   function start() {
     const chosen = seats
       .map((id) => (id ? CANDIDATES.find((c) => c.id === id) : null))
@@ -124,7 +128,7 @@ export function CandidateSelect({ onBack, onOpenShop }: CandidateSelectProps) {
   }
 
   return (
-    <div className="setup native-screen setup--candidate-select">
+    <div className="setup native-screen setup--candidate-select roster-stage">
       <div className="setup__header">
         <h1 className="setup__title">Choose Your Coalition</h1>
         <div className="setup__count">
@@ -155,6 +159,8 @@ export function CandidateSelect({ onBack, onOpenShop }: CandidateSelectProps) {
         </div>
       </div>
 
+      <div className="roster-stage__body">
+        <CandidateSpotlight candidate={CANDIDATES.find((c) => c.id === seats.find(Boolean)) ?? CANDIDATES[0]} onInspect={() => setStatsModalId(seats.find(Boolean) ?? CANDIDATES[0].id)} />
       <div className="cand-select-body">
         <div className="setup__seats">
           {seats.map((id, i) => (
@@ -174,6 +180,7 @@ export function CandidateSelect({ onBack, onOpenShop }: CandidateSelectProps) {
                 key={c.id}
                 type="button"
                 className={`shop-card${isAssigned ? ' is-owned' : ''}${locked ? ' is-locked' : ''}`}
+                aria-pressed={isAssigned}
                 style={{ ['--p-color' as string]: playerColorHex(c.color) }}
                 onClick={() => { AudioManager.play('click'); setStatsModalId(c.id); }}
               >
@@ -199,12 +206,14 @@ export function CandidateSelect({ onBack, onOpenShop }: CandidateSelectProps) {
         </div>
       </div>
 
+      </div>
+
       <div className="setup__foot">
         <button
           type="button"
           className="setup__start"
           disabled={filled !== count}
-          onClick={start}
+          onClick={() => requestStart(start)}
         >
           {filled === count ? 'Start Campaign →' : `Assign ${count - filled} more`}
         </button>
@@ -214,6 +223,7 @@ export function CandidateSelect({ onBack, onOpenShop }: CandidateSelectProps) {
       </div>
 
       {renderStatsModal()}
+      {confirmation}
     </div>
   );
 }

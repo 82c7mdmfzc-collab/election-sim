@@ -88,7 +88,7 @@ export function ScreenTransition({ screenKey, children }: {
   return (
     <div className={`screen-stage${exiting ? ' is-animating' : ''}`}>
       {exiting && (
-        <div className={`screen-layer screen-layer--exit-${exiting.dir}`} aria-hidden>
+        <div className={`screen-layer screen-layer--exit-${exiting.dir}`} aria-hidden inert>
           {exiting.node}
         </div>
       )}

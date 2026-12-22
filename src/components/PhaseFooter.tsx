@@ -22,6 +22,7 @@ import {
 } from '../game/store';
 import { CampaignCoach } from './CampaignCoach';
 import { ConfirmDialog } from './ConfirmDialog';
+import { ClearPlanButton } from './ClearPlanButton';
 
 // ── Host-only resolution continue button ─────────────────────────────────────
 // In online mode, only the host drives the phase transition out of RESOLUTION.
@@ -271,10 +272,13 @@ function PlanningControls() {
                 className="alloc-chip__x"
                 onClick={() => { AudioManager.play('click'); cancelAllocation(kind, tid); }}
                 title={`Cancel ${tid}`}
+                aria-label={`Cancel moves in ${tid}`}
+                disabled={alreadySubmitted}
               >×</button>
             </span>
           ))
         )}
+        <ClearPlanButton />
       </div>
 
       <button
@@ -291,11 +295,11 @@ function PlanningControls() {
           : 'End Turn'}
       </button>
 
-      {confirming && (
+      {confirming && !alreadySubmitted && (
         <ConfirmDialog
           message={pending.length === 0
-            ? 'End your turn without campaigning? You still have funds to spend.'
-            : 'Lock in your moves and end your turn?'}
+            ? 'End your turn without campaigning? Unspent funds carry over to your next turn.'
+            : `Commit your plan for $${totalCommitted.toFixed(0)}k and end your turn? Unspent funds carry over.`}
           confirmLabel="End turn"
           cancelLabel="Keep planning"
           onConfirm={() => { setConfirming(false); AudioManager.play('confirm'); submitTurn(); }}
@@ -308,7 +312,8 @@ function PlanningControls() {
 
 export function PhaseFooter() {
   const phase = useGameStore((s) => s.phase);
+  const context = useGameStore((s) => `${s.gameId}:${s.turn}:${s.activePlayerIndex}`);
   if (phase === 'RESOLUTION') return <footer className="phase-footer"><ResolutionView /></footer>;
-  if (phase === 'PLANNING') return <footer className="phase-footer"><PlanningControls /></footer>;
+  if (phase === 'PLANNING') return <footer className="phase-footer"><PlanningControls key={context} /></footer>;
   return null;
 }

@@ -21,6 +21,13 @@
   --panel-2: #1d3a63;   /* raised / hover rows */
   --panel-3: #0c182f;   /* sunken / inset (map stage) */
 
+  /* Shared game-stage materials (lobby, roster, command HUD, results). */
+  --stage-bg: #091422;
+  --stage-panel: #101e30;
+  --stage-glass: #0c192cf5;
+  --stage-line: #7d94b33d;
+  --stage-inset: #0c192b;
+
   /* Typography */
   --text:  #f4ead2;   /* cream */
   --muted: #9fb0c8;   /* slate */

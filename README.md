@@ -26,9 +26,10 @@ npm run lint
 npm run build
 npm run test:mobile-native
 node test_vsbot_smoke.mjs
+node scripts/check-game-presentation.mjs
 ```
 
-`test_vsbot_smoke.mjs` expects a dev server on `http://127.0.0.1:5174`.
+`test_vsbot_smoke.mjs` and `scripts/check-game-presentation.mjs` expect a dev server on `http://127.0.0.1:5174`.
 
 ## Release Gates
 
@@ -42,3 +43,9 @@ node test_vsbot_smoke.mjs
 ## Economy Notes
 
 The v1 monetization posture is a fair soft launch. Paid candidates are earnable sidegrades, not direct cash purchases, and cosmetics are the preferred repeat-spend sink. There is no web Stripe rail; Campaign Funds IAP is native iOS only.
+
+## Game presentation
+
+Browser and native builds share the `game-ui` presentation layer: a viewport-sized lobby, character roster, map stage, command HUD, and results report. The `native` class remains reserved for native capabilities and WebView behavior. Lists and detail panels own their scrolling.
+
+The presentation check covers keyboard focus, four-player layouts, local handoff, and victory at compact phone, tablet, desktop, and narrow-window sizes. Add `--screenshots` to write images to the operating system temporary directory under `elector-presentation`.

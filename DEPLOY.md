@@ -76,6 +76,12 @@ Dashboard checklist:
 
 - Anonymous auth OFF.
 - Email auth ON, OTP length 8, expiry 900 seconds.
+- Custom SMTP ON for passwordless account emails:
+  - Sender email: `no-reply@playelector.com`
+  - Sender name: `Elector`
+  - SMTP host: `smtp.resend.com`
+  - SMTP port: `465`
+  - SMTP user: `resend`
 - Magic Link email template includes both `{{ .ConfirmationURL }}` and `{{ .Token }}`.
 - Google provider ON.
 - Apple provider ON.
@@ -86,6 +92,21 @@ Dashboard checklist:
   - `http://127.0.0.1:5174`
   - `http://localhost:5174`
   - `com.playelector.app://auth-callback`
+
+Custom SMTP setup:
+
+1. Verify `playelector.com` in Resend and add the required SPF/DKIM/DMARC DNS records.
+2. Create a Resend API key scoped to Supabase Auth email.
+3. Add `RESEND_API_KEY` as a GitHub Actions secret.
+4. Run the manual `Configure Supabase Auth SMTP` workflow, or run locally:
+
+```bash
+SUPABASE_ACCESS_TOKEN=... RESEND_API_KEY=... npm run supabase:auth:smtp
+```
+
+The script updates only Supabase Auth email/SMTP settings for project `rwavsfyjjqfwefabcfvv`; it does not touch Google, Apple, redirect URLs, or database schema.
+
+After applying, test Create Account with a fresh non-team email, verify the 8-digit code, then sign out and sign back in with the same email. Also confirm Apple and Google sign-in still start normally.
 
 ## Security Verification
 

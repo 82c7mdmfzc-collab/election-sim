@@ -9,7 +9,7 @@ import { useProfile } from '../hooks/useProfile';
 import { ACHIEVEMENT_BY_ID } from '../game/achievements';
 import { CANDIDATE_MAP } from '../game/candidates';
 import { masteryProgressForXp, type CandidateMasteryAward } from '../game/candidateMastery';
-import { AudioManager } from '../utils/audioManager';
+import { motionReduced } from '../utils/appearance';
 
 export function RewardReveal() {
   const lastReward = useProfile((s) => s.lastReward);
@@ -20,7 +20,7 @@ export function RewardReveal() {
 
   useEffect(() => {
     if (!total) return;
-    AudioManager.play('confirm');
+    if (motionReduced()) return;
     const start = performance.now();
     const dur = 1100;
     const tick = (now: number) => {
@@ -51,7 +51,7 @@ export function RewardReveal() {
 
   return (
     <div className="reward-reveal">
-      <div className="reward-reveal__amount">+{shown.toLocaleString()}</div>
+      <div className="reward-reveal__amount">+{(motionReduced() ? total : shown).toLocaleString()}</div>
       <div className="reward-reveal__label">Campaign Funds Earned</div>
       <ul className="reward-reveal__lines">
         {lines.filter(([, v]) => v > 0).map(([label, v]) => (

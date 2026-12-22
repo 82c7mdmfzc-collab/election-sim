@@ -127,7 +127,11 @@ function PlayerHudCard({ player, isActive, isLeader, projectedEV, income, displa
   );
 }
 
-export function HeaderHud({ timer }: { timer: TurnTimerState }) {
+export function HeaderHud({ timer, onHome, onAbandon }: {
+  timer: TurnTimerState;
+  onHome: () => void;
+  onAbandon: () => void;
+}) {
   const players = useGameStore((s) => s.players);
   const turn = useGameStore((s) => s.turn);
   const phase = useGameStore((s) => s.phase);
@@ -136,7 +140,7 @@ export function HeaderHud({ timer }: { timer: TurnTimerState }) {
   const electionScheduled = useGameStore((s) => s.electionScheduled);
   const lastIncome = useGameStore((s) => s.lastIncome);
   const workingCash = useGameStore((s) => s.workingCash);
-  const abortGame = useGameStore((s) => s.abortGame);
+  const multiplayerMode = useGameStore((s) => s.multiplayerMode);
   const localPlayerId = useGameStore((s) => s.localPlayerId);
   const myBorder = useProfile((s) => s.profile.selectedBorder);
   const result = useElectoralResult();
@@ -220,10 +224,10 @@ export function HeaderHud({ timer }: { timer: TurnTimerState }) {
         <button
           type="button"
           className="header-hud__abort"
-          onClick={() => { AudioManager.play('confirm'); abortGame(); }}
-          title="Abort game and return to menu"
+          onClick={() => { AudioManager.play('click'); if (multiplayerMode === 'online') onAbandon(); else onHome(); }}
+          title={multiplayerMode === 'online' ? 'Leave online game' : 'Save campaign and return Home'}
         >
-          <CloseIcon size={14} /> Abort
+          <CloseIcon size={14} /> {multiplayerMode === 'online' ? 'Leave' : 'Home'}
         </button>
       </div>
 

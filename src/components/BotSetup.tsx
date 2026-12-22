@@ -1,3 +1,4 @@
+import { CandidateSpotlight } from './CandidateSpotlight';
 /**
  * BotSetup — the Solo pre-game screen.
  *
@@ -27,6 +28,7 @@ import { Portrait } from './Portrait';
 import { MasteryBadge } from './MasteryMeter';
 import { NextChallengeHint } from './ProgressPanel';
 import { CandidateStatsModal } from './CandidateStatsModal';
+import { useCampaignStart } from '../hooks/useCampaignStart';
 
 const DIFFICULTIES: { id: BotDifficulty; label: string; blurb: string }[] = [
   { id: 'easy',   label: 'Easy',   blurb: 'Loose, low-pressure decisions.' },
@@ -47,6 +49,7 @@ interface BotSetupProps {
 }
 
 export function BotSetup({ onBack }: BotSetupProps) {
+  const { requestStart, confirmation } = useCampaignStart();
   const startGame = useGameStore((s) => s.startGame);
   const unlocked = useProfile((s) => s.profile.unlockedCharacters);
   const mastery = useProfile((s) => s.profile.candidateMastery);
@@ -93,7 +96,7 @@ export function BotSetup({ onBack }: BotSetupProps) {
   }
 
   return (
-    <div className="setup native-screen setup--bot">
+    <div className="setup native-screen setup--bot roster-stage">
       <div className="setup__header">
         <h1 className="setup__title">Solo Campaign</h1>
 
@@ -145,6 +148,8 @@ export function BotSetup({ onBack }: BotSetupProps) {
         <NextChallengeHint context="solo" />
       </div>
 
+      <div className="roster-stage__body">
+        <CandidateSpotlight candidate={me} onInspect={() => setStatsModalId(myId)} />
       <div className="cand-select-body">
         <p className="shop__sub cand-select-body__hint">Tap a candidate to review their bonuses, then choose.</p>
         <div className="shop__grid shop-rail">
@@ -155,6 +160,7 @@ export function BotSetup({ onBack }: BotSetupProps) {
                 key={c.id}
                 type="button"
                 className={`shop-card${chosen ? ' is-owned' : ''}`}
+                aria-pressed={chosen}
                 style={{ ['--p-color' as string]: playerColorHex(c.color) }}
                 onClick={() => { AudioManager.play('click'); setStatsModalId(c.id); }}
               >
@@ -205,11 +211,14 @@ export function BotSetup({ onBack }: BotSetupProps) {
         </div>
       </div>
 
+      </div>
+
       <div className="setup__foot">
-        <button type="button" className="setup__start" onClick={start}>
+        <button type="button" className="setup__start" onClick={() => requestStart(start)}>
           Start Campaign →
         </button>
         <BackButton onClick={onBack} silent className="setup__back" />
+        {confirmation}
       </div>
 
       {renderStatsModal()}

@@ -1229,6 +1229,19 @@
 .footer__committed { color: var(--brand); font-size: 0.72rem; font-variant-numeric: tabular-nums; }
 .planning__hint { color: var(--muted); font-size: 0.72rem; }
 .planning__chips { display: flex; flex-wrap: wrap; gap: 0.35rem; flex: 1; }
+.clear-plan {
+  flex: 0 0 auto;
+  min-height: 44px;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.clear-plan:hover { border-color: var(--gold); }
 .planning__empty { color: var(--muted); font-size: 0.78rem; }
 
 .alloc-chip {
@@ -1595,3 +1608,6 @@
   .tut-card { padding: var(--sp-3); gap: var(--sp-1); width: min(400px, 78vw); }
   .tut-card__body { font-size: var(--fs-xs); }
 }
+
+/* Responsive in both the live board and election-night stage. */
+.campaign-board-map { width: 100%; height: 100%; }

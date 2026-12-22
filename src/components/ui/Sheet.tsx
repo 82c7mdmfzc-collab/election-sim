@@ -13,11 +13,12 @@
  * useModalClose() (shared with Modal).
  */
 
-import { useEffect, type ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { CloseIcon } from '../icons';
 import { useDismissable } from '../../hooks/useDismissable';
 import { ModalCloseContext } from './modalCloseContext';
+import { useDialogFocus } from '../../hooks/useDialogFocus';
 
 export function Sheet({ side = 'bottom', onClose, label, title, className, backdropClassName, children }: {
   side?: 'bottom' | 'right';
@@ -32,11 +33,8 @@ export function Sheet({ side = 'bottom', onClose, label, title, className, backd
 }) {
   const { closing, requestClose } = useDismissable(onClose);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') requestClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [requestClose]);
+  const panelRef = useRef<HTMLElement>(null);
+  useDialogFocus(panelRef, requestClose);
 
   return createPortal(
     <>
@@ -45,10 +43,12 @@ export function Sheet({ side = 'bottom', onClose, label, title, className, backd
         onClick={() => requestClose()}
       />
       <section
+        ref={panelRef}
+        tabIndex={-1}
         className={`ui-sheet ui-sheet--${side}${closing ? ' ui-sheet--closing' : ''}${className ? ` ${className}` : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-label={typeof title === 'string' ? title : label}
+        aria-label={label ?? (typeof title === 'string' ? title : undefined)}
       >
         {title != null && (
           <header className="ui-sheet__header">

@@ -52,6 +52,7 @@ import { clearGameTiming, gameDurationSeconds, markGameStarted, track } from '..
 import { recordDailyChallengeResult } from '../utils/localPrefs';
 import { useProfile } from '../hooks/useProfile';
 import { CANDIDATE_MAP, type CandidateDef } from './candidates';
+import { canResumeCampaign } from './savedCampaign';
 import type {
   BotDifficulty,
   ElectoralResult,
@@ -97,6 +98,8 @@ interface GameStore extends GameState {
   clearModifierReveal(): void;
   /** True while the current game is today's Daily Challenge (drives local streak + analytics). */
   isDailyChallenge: boolean;
+  /** Date of the challenge being played, even if resumed after midnight. */
+  dailyChallengeDate: string | null;
   /** True while a first-run guided campaign is active. */
   isOpeningCampaign: boolean;
   /**
@@ -125,6 +128,8 @@ interface GameStore extends GameState {
   // ── Turn timer ───────────────────────────────────────────────────────────────
   turnTimeLimit: number | null;
   turnDeadline: number | null;
+  /** Time left when a local campaign is saved to Home. */
+  pausedTurnMs: number | null;
   handoffAckKey: string | null;
   /** True while a full-screen heads-up modal (the election-approaching banner) is
    *  up; pauses the turn deadline like the hot-seat curtain. Transient, never
@@ -155,6 +160,7 @@ interface GameStore extends GameState {
   startOpeningCampaign(): void;
   allocate(kind: 'state' | 'national', targetId: string, rungs: number): { ok: boolean; reason?: string };
   cancelAllocation(kind: 'state' | 'national', targetId: string): void;
+  clearPlan(): void;
   /** Retract just the most-recently queued rung for a target (refunds it). */
   retractLastAllocation(kind: 'state' | 'national', targetId: string): void;
   submitTurn(): void;
@@ -295,7 +301,7 @@ function recordForfeitLoss(s: GameStore): void {
   const botDifficulty = strongestBotDifficulty(bots);
 
   if (s.isDailyChallenge) {
-    const dateKey = dailyDateKey();
+    const dateKey = s.dailyChallengeDate ?? dailyDateKey();
     recordDailyChallengeResult(dateKey, false, electoralVotes);
     if (useProfile.getState().userId) void recordDailyResultRemote(dateKey, false, electoralVotes);
   }
@@ -372,6 +378,7 @@ export const useGameStore = create<GameStore>()(
         versusPending: false,
         modifierRevealPending: false,
         isDailyChallenge: false,
+        dailyChallengeDate: null,
         isOpeningCampaign: false,
         viewingGame: false,
         gameId: null,
@@ -382,11 +389,13 @@ export const useGameStore = create<GameStore>()(
         submittedPlayers: [],
         turnTimeLimit: null,
         turnDeadline: null,
+        pausedTurnMs: null,
         handoffAckKey: null,
         electionAlertOpen: false,
 
         // ── startGame ─────────────────────────────────────────────────────────
         startGame(chosen, turnTimeLimit, botSeats, opts) {
+          clearSession();
           const mastery = useProfile.getState().profile.candidateMastery;
           const leveledChosen = chosen.map((candidate) => (
             botSeats?.[candidate.id]
@@ -410,7 +419,7 @@ export const useGameStore = create<GameStore>()(
                   : p,
               )
             : fresh.players;
-          const nextTurnTimeLimit = turnTimeLimit ?? get().turnTimeLimit ?? null;
+          const nextTurnTimeLimit = turnTimeLimit === undefined ? get().turnTimeLimit : turnTimeLimit;
           trackStartedGame(gameId, players.some((p) => p.isBot) ? 'bot' : 'single', players, nextTurnTimeLimit);
           set({
             ...fresh,
@@ -430,10 +439,19 @@ export const useGameStore = create<GameStore>()(
             hasSubmittedLocalTurn: false,
             turnTimeLimit: nextTurnTimeLimit,
             turnDeadline: null,
+            pausedTurnMs: null,
+            electionAlertOpen: false,
+            electionTallyProgress: 0,
+            multiplayerMode: 'single',
+            localPlayerId: null,
+            lobbyId: null,
+            hostPlayerId: null,
+            submittedPlayers: [],
             handoffAckKey: '1:0',
             versusPending: true,
             modifierRevealPending: modifierIds.length > 0,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
             viewingGame: true,
           });
@@ -450,7 +468,7 @@ export const useGameStore = create<GameStore>()(
           get().startGame(chosen, cfg.turnTimeLimit, botSeats, { modifierIds: [dailyModifierId(dateKey)] });
           // The daily modifier is predecided and already shown on the pre-game screen,
           // so skip the slot-machine reveal — it shouldn't feel like a random roll.
-          set({ isDailyChallenge: true, modifierRevealPending: false });
+          set({ isDailyChallenge: true, dailyChallengeDate: dateKey, modifierRevealPending: false });
         },
 
         // ── startOpeningCampaign ────────────────────────────────────────────────
@@ -477,6 +495,7 @@ export const useGameStore = create<GameStore>()(
         // gate (never persisted → cold boot shows Home, not the board), so flipping
         // it true drops the player back into their saved game.
         resumeGame() {
+          if (!canResumeCampaign(get().phase)) return;
           set({ viewingGame: true });
         },
 
@@ -485,7 +504,16 @@ export const useGameStore = create<GameStore>()(
         // and in progress. Home's Resume CTA re-enters it. Used by the Android
         // hardware back button so backing out never abandons a campaign.
         minimizeGame() {
-          set({ viewingGame: false });
+          const snap = get();
+          if (snap.multiplayerMode === 'online' || !canResumeCampaign(snap.phase)) return;
+          AudioManager.stop('tick');
+          set({
+            viewingGame: false,
+            turnDeadline: null,
+            pausedTurnMs: snap.phase !== 'PLANNING' ? null : snap.turnDeadline == null
+              ? snap.pausedTurnMs
+              : Math.max(0, snap.turnDeadline - Date.now()),
+          });
         },
 
         // ── allocate ──────────────────────────────────────────────────────────
@@ -495,6 +523,7 @@ export const useGameStore = create<GameStore>()(
 
           const player = localPlayer(snap);
           if (!player) return { ok: false };
+          if (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id)) return { ok: false };
 
           const wc = snap.workingCash[player.id];
           if (!wc) return { ok: false };
@@ -575,6 +604,7 @@ export const useGameStore = create<GameStore>()(
           if (snap.phase !== 'PLANNING') return;
           const player = localPlayer(snap);
           if (!player) return;
+          if (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id)) return;
 
           const pending = snap.pendingByPlayer[player.id] ?? [];
           const toRemove = pending.filter((p) => p.kind === kind && p.targetId === targetId);
@@ -598,6 +628,21 @@ export const useGameStore = create<GameStore>()(
           }));
         },
 
+        clearPlan() {
+          const snap = get();
+          if (snap.phase !== 'PLANNING') return;
+          const player = localPlayer(snap);
+          if (!player || (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id))) return;
+          if (!snap.pendingByPlayer[player.id]?.length) return;
+          set({
+            pendingByPlayer: { ...snap.pendingByPlayer, [player.id]: [] },
+            workingCash: {
+              ...snap.workingCash,
+              [player.id]: { nationalCash: player.nationalCash, groupWallets: { ...player.groupWallets } },
+            },
+          });
+        },
+
         // ── retractLastAllocation ────────────────────────────────────────────
         // Pops only the most-recently queued purchase for a target and refunds
         // it (rung-by-rung undo), unlike cancelAllocation which clears the target.
@@ -606,6 +651,7 @@ export const useGameStore = create<GameStore>()(
           if (snap.phase !== 'PLANNING') return;
           const player = localPlayer(snap);
           if (!player) return;
+          if (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id)) return;
 
           const pending = snap.pendingByPlayer[player.id] ?? [];
           let lastIdx = -1;
@@ -854,8 +900,12 @@ export const useGameStore = create<GameStore>()(
             submittedPlayers: [],
             turnTimeLimit: null,
             turnDeadline: null,
+            pausedTurnMs: null,
+            viewingGame: false,
+            electionAlertOpen: false,
             handoffAckKey: null,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
           });
         },
@@ -895,8 +945,12 @@ export const useGameStore = create<GameStore>()(
             submittedPlayers: [],
             turnTimeLimit: null,
             turnDeadline: null,
+            pausedTurnMs: null,
+            viewingGame: false,
+            electionAlertOpen: false,
             handoffAckKey: null,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
           });
           AudioManager.play('quit');
@@ -936,8 +990,12 @@ export const useGameStore = create<GameStore>()(
             submittedPlayers: [],
             turnTimeLimit: null,
             turnDeadline: null,
+            pausedTurnMs: null,
+            viewingGame: false,
+            electionAlertOpen: false,
             handoffAckKey: null,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
           });
         },
@@ -1057,9 +1115,11 @@ export const useGameStore = create<GameStore>()(
             resolutionTickerDone: false,
             hasSubmittedLocalTurn: false,
             turnDeadline: newDeadline,
+            pausedTurnMs: null,
             handoffAckKey: '1:0',
             versusPending: true,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
             viewingGame: true,
           });
@@ -1071,12 +1131,13 @@ export const useGameStore = create<GameStore>()(
         },
 
         armTurnDeadline(now = Date.now()) {
-          const { phase, turnTimeLimit, turnDeadline } = get();
+          if (!get().viewingGame) return;
+          const { phase, turnTimeLimit, turnDeadline, pausedTurnMs } = get();
           if (phase !== 'PLANNING' || turnTimeLimit == null) {
             if (turnDeadline !== null) set({ turnDeadline: null });
             return;
           }
-          set({ turnDeadline: now + turnTimeLimit * 1000 });
+          set({ turnDeadline: now + (pausedTurnMs ?? turnTimeLimit * 1000), pausedTurnMs: null });
         },
 
         pauseTurnDeadline() {
@@ -1088,11 +1149,12 @@ export const useGameStore = create<GameStore>()(
         },
 
         acknowledgeHandoff(now = Date.now()) {
-          const { turn, activePlayerIndex, phase, turnTimeLimit } = get();
+          const { turn, activePlayerIndex, phase, turnTimeLimit, pausedTurnMs } = get();
           set({
             handoffAckKey: `${turn}:${activePlayerIndex}`,
             turnDeadline:
-              phase === 'PLANNING' && turnTimeLimit != null ? now + turnTimeLimit * 1000 : null,
+              phase === 'PLANNING' && turnTimeLimit != null ? now + (pausedTurnMs ?? turnTimeLimit * 1000) : null,
+            pausedTurnMs: null,
           });
         },
       };
@@ -1111,7 +1173,8 @@ export const useGameStore = create<GameStore>()(
               k !== 'versusPending' &&
               k !== 'modifierRevealPending' &&
               k !== 'viewingGame' &&
-              k !== 'phase' &&
+              // Online phase is restored from the server after session validation.
+              (k !== 'phase' || state.multiplayerMode === 'single') &&
               k !== 'localPlayerId' &&
               k !== 'lobbyId' &&
               k !== 'hostPlayerId' &&

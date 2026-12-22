@@ -234,10 +234,30 @@ async function assertNativeGameBoard(page, label) {
     throw new Error(`${label}: national groups did not open as a side drawer ${JSON.stringify(nationalDrawer)}`);
   }
   await assertNoDocumentScroll(page, `${label}: national groups sheet`);
+  await page.click('.native-game-sheet--national button[aria-label^="Build Campaign Influence"]');
   await page.click('.native-game-sheet__close');
   await page.waitForSelector('.native-game-sheet--national', { hidden: true, timeout: 2_000 });
+  await page.waitForSelector('.native-alloc-rail .clear-plan', { visible: true });
+  const clearFits = await page.$eval('.native-alloc-rail .clear-plan', (button) => {
+    const control = button.getBoundingClientRect();
+    const rail = button.parentElement.getBoundingClientRect();
+    return control.height <= rail.height + 1;
+  });
+  if (!clearFits) throw new Error(`${label}: Clear plan is clipped by its allocation rail`);
+  await page.click('.native-alloc-rail .clear-plan');
+  await page.waitForSelector('.confirm-dialog', { visible: true });
+  await page.click('.confirm-dialog .btn-cta');
+  await page.waitForSelector('.confirm-dialog', { hidden: true });
+  if (await page.$('.native-alloc-chip')) throw new Error(`${label}: Clear plan left queued moves`);
 
   await page.click('.native-corner--left');
+  await page.waitForSelector('.home__hero', { timeout: 3_000 });
+  const resumeLabel = await page.$eval('.home__hero', (el) => el.textContent ?? '');
+  if (!/Resume Campaign/i.test(resumeLabel)) throw new Error(`${label}: Home lost the campaign save`);
+  await assertNoDocumentScroll(page, `${label}: saved campaign Home`);
+  await clickByText(page, '.event-card', 'New Game');
+  await page.waitForSelector('.play-mode__modes', { timeout: 3_000 });
+  await clickByText(page, '.menu-btn', 'Solo Campaign');
   await page.waitForSelector('.setup--bot .shop-card', { timeout: 3_000 });
   const soloMenu = await page.evaluate(() => ({
     cards: document.querySelectorAll('.setup--bot .shop-card').length,
@@ -258,7 +278,9 @@ try {
   const browser = await puppeteer.launch({ headless: true });
   try {
     for (const viewport of VIEWPORTS) {
-      const page = await browser.newPage();
+      // Each viewport starts independently; Home now intentionally preserves saves.
+      const context = await browser.createBrowserContext();
+      const page = await context.newPage();
       await page.setViewport({ ...viewport, isMobile: true, hasTouch: true });
       await page.goto(URL, { waitUntil: 'networkidle0' });
       await applyNative(page);
@@ -270,6 +292,12 @@ try {
       const start = await page.$('button.landing__guest');
       if (start) {
         await start.click();
+        await page.waitForSelector('.home__hero', { timeout: 3_000 });
+        await page.click('.home__hero');
+        await page.waitForSelector('.play-mode__modes', { timeout: 3_000 });
+        await clickByText(page, '.menu-btn', 'Solo Campaign');
+        await page.waitForSelector('.setup--bot .setup__start', { timeout: 3_000 });
+        await page.click('.setup--bot .setup__start');
         await wait(600);
         await applyNative(page);
         await assertNoDocumentScroll(page, `${viewport.name}: practice intro`);
@@ -280,7 +308,8 @@ try {
         }
         await assertNativeGameBoard(page, viewport.name);
       }
-      await page.close();
+      await context.close();
+      console.log(`Mobile layout passed: ${viewport.name}`);
     }
   } finally {
     await browser.close();

@@ -6,7 +6,7 @@
 }
 /* Native: setup screens (candidate / bot / multiplayer) fill the screen; their
    inner grids are auto-fit, so they add columns rather than stretching wide. */
-html.native .setup {
+html.game-ui .setup {
   max-width: none;
 }
 .setup__header {
@@ -45,14 +45,14 @@ html.native .setup {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.75rem;
 }
 
-html.native .setup__seats {
+html.game-ui .setup__seats {
   flex-wrap: nowrap;
   overflow: hidden;
   margin: 0;
   gap: 0.35rem;
 }
 
-html.native .setup__seat {
+html.game-ui .setup__seat {
   min-width: 0;
   max-width: 24vw;
   padding: 0.26rem 0.5rem;
@@ -62,7 +62,7 @@ html.native .setup__seat {
   font-size: 0.68rem;
 }
 
-html.native .native-select {
+html.game-ui .native-select {
   min-height: 0;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
@@ -70,7 +70,7 @@ html.native .native-select {
   padding-top: 0.35rem;
 }
 
-html.native .native-select__spotlight {
+html.game-ui .native-select__spotlight {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(170px, 0.82fr) minmax(260px, 1fr);
@@ -78,7 +78,7 @@ html.native .native-select__spotlight {
   align-items: stretch;
 }
 
-html.native .native-candidate {
+html.game-ui .native-candidate {
   display: grid;
   grid-template-columns: minmax(86px, 0.42fr) minmax(0, 1fr);
   gap: 0.65rem;
@@ -92,15 +92,15 @@ html.native .native-candidate {
   box-shadow: var(--shadow-md);
 }
 
-html.native .native-candidate__portrait {
+html.game-ui .native-candidate__portrait {
   min-height: 0;
   border-radius: 10px;
   overflow: hidden;
   background: var(--panel-2);
 }
 
-html.native .native-candidate__portrait .cand-portrait,
-html.native .native-candidate__portrait .portrait-fallback {
+html.game-ui .native-candidate__portrait .cand-portrait,
+html.game-ui .native-candidate__portrait .portrait-fallback {
   width: 100%;
   height: 100%;
   min-height: 104px;
@@ -108,14 +108,14 @@ html.native .native-candidate__portrait .portrait-fallback {
   object-position: center top;
 }
 
-html.native .native-candidate__body {
+html.game-ui .native-candidate__body {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
 }
 
-html.native .native-candidate__name {
+html.game-ui .native-candidate__name {
   font-family: var(--font-display);
   font-weight: 800;
   font-size: clamp(1.1rem, 4.8dvh, 1.8rem);
@@ -125,7 +125,7 @@ html.native .native-candidate__name {
   text-overflow: ellipsis;
 }
 
-html.native .native-candidate__tag {
+html.game-ui .native-candidate__tag {
   color: var(--muted);
   font-size: clamp(0.68rem, 2.3dvh, 0.82rem);
   line-height: 1.25;
@@ -135,7 +135,7 @@ html.native .native-candidate__tag {
   overflow: hidden;
 }
 
-html.native .native-candidate__meta {
+html.game-ui .native-candidate__meta {
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
@@ -145,7 +145,7 @@ html.native .native-candidate__meta {
   font-weight: 800;
 }
 
-html.native .native-candidate .mod-sheet {
+html.game-ui .native-candidate .mod-sheet {
   margin-top: auto;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -153,11 +153,11 @@ html.native .native-candidate .mod-sheet {
   font-size: 0.62rem;
 }
 
-html.native .native-candidate .mod-row {
+html.game-ui .native-candidate .mod-row {
   min-width: 0;
 }
 
-html.native .native-select__summary {
+html.game-ui .native-select__summary {
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -165,14 +165,14 @@ html.native .native-select__summary {
   gap: 0.45rem;
 }
 
-html.native .native-select__summary-card {
+html.game-ui .native-select__summary-card {
   padding: 0.55rem 0.65rem;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: rgba(10, 22, 42, 0.56);
 }
 
-html.native .native-select__summary-title {
+html.game-ui .native-select__summary-title {
   margin: 0 0 0.3rem;
   color: var(--muted);
   font-size: 0.64rem;
@@ -181,20 +181,20 @@ html.native .native-select__summary-title {
   text-transform: uppercase;
 }
 
-html.native .native-select__rail-label {
+html.game-ui .native-select__rail-label {
   color: var(--muted);
   font-size: 0.64rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
-html.native .setup__roster {
+html.game-ui .setup__roster {
   flex: 0 0 auto;
   gap: 0.55rem;
   padding: 0.1rem 1.1rem 0.3rem;
 }
 
-html.native .setup__roster .cand-card {
+html.game-ui .setup__roster .cand-card {
   scroll-snap-align: center;
   flex: 0 0 clamp(108px, 18vw, 142px);
   width: clamp(108px, 18vw, 142px);
@@ -208,24 +208,24 @@ html.native .setup__roster .cand-card {
   border-left: 4px solid var(--p-color);
 }
 
-html.native .setup__roster .cand-card__top {
+html.game-ui .setup__roster .cand-card__top {
   display: grid;
   grid-template-rows: minmax(76px, 1fr) auto;
   gap: 0;
   margin: 0;
 }
 
-html.native .setup__roster .cand-portrait-wrap {
+html.game-ui .setup__roster .cand-portrait-wrap {
   width: 100%;
   height: 78px;
   border-radius: 0;
 }
 
-html.native .setup__roster .cand-card__id {
+html.game-ui .setup__roster .cand-card__id {
   padding: 0.35rem 0.42rem;
 }
 
-html.native .setup__roster .cand-card__name {
+html.game-ui .setup__roster .cand-card__name {
   font-family: var(--font-display);
   font-size: 0.86rem;
   line-height: 1;
@@ -234,22 +234,22 @@ html.native .setup__roster .cand-card__name {
   text-overflow: ellipsis;
 }
 
-html.native .setup__roster .cand-card__tag,
-html.native .setup__roster .party-badge,
-html.native .setup__roster .cand-card__cash,
-html.native .setup__roster .mod-sheet,
-html.native .setup__roster .cand-card__perks {
+html.game-ui .setup__roster .cand-card__tag,
+html.game-ui .setup__roster .party-badge,
+html.game-ui .setup__roster .cand-card__cash,
+html.game-ui .setup__roster .mod-sheet,
+html.game-ui .setup__roster .cand-card__perks {
   display: none;
 }
 
-html.native .setup__roster .cand-card__seat,
-html.native .setup__roster .cand-card__lock {
+html.game-ui .setup__roster .cand-card__seat,
+html.game-ui .setup__roster .cand-card__lock {
   position: absolute;
   top: 0.35rem;
   right: 0.35rem;
 }
 
-html.native .setup__roster .cand-card.is-disabled {
+html.game-ui .setup__roster .cand-card.is-disabled {
   opacity: 0.48;
   filter: grayscale(0.6);
 }
@@ -280,7 +280,7 @@ html.native .setup__roster .cand-card.is-disabled {
   color: var(--muted); letter-spacing: 0.02em;
 }
 /* Native cards stay portrait+name only; the spotlight + popup carry the detail. */
-html.native .setup__roster .cand-card__hint { display: none; }
+html.game-ui .setup__roster .cand-card__hint { display: none; }
 .cand-card__top { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; }
 /* Portrait image container — strict square aspect ratio, covers any source dimensions */
 .cand-portrait-wrap {

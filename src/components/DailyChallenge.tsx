@@ -18,6 +18,7 @@ import {
 } from '../game/candidates';
 import { playerColorHex } from '../game/playerColors';
 import { useGameStore } from '../game/store';
+import { useCampaignStart } from '../hooks/useCampaignStart';
 import { useProfile } from '../hooks/useProfile';
 import { getDailyStatusRemote } from '../game/profile';
 import { getDailyLeaderboardRemote } from '../game/profile';
@@ -117,6 +118,8 @@ export function DailyChallenge({ onBack }: DailyChallengeProps) {
       />
     );
   }
+
+  const { requestStart, confirmation } = useCampaignStart();
 
   function start() {
     AudioManager.play('confirm');
@@ -236,10 +239,11 @@ export function DailyChallenge({ onBack }: DailyChallengeProps) {
       </div>
 
       <div className="setup__foot">
-        <button type="button" className="setup__start" onClick={start}>
+        <button type="button" className="setup__start" onClick={() => requestStart(start)}>
           {playedToday ? 'Play Again →' : 'Start Challenge →'}
         </button>
         <BackButton onClick={onBack} silent className="daily__back" />
+        {confirmation}
       </div>
 
       {renderStatsModal()}

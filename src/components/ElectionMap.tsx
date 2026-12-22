@@ -23,6 +23,8 @@ import { STATE_GROUPS_BY_STATE, minRungsForDominance } from '../game/config';
 import { NEUTRAL_RGB, lerp, rgbStr, type ResolvedColor } from '../game/colors';
 import { mapThemeNeutral } from '../game/mapTheme';
 import { haptic } from '../utils/haptics';
+import { useDialogFocus } from '../hooks/useDialogFocus';
+import type { RefObject } from 'react';
 import {
   useGameStore,
   usePendingRungs,
@@ -32,7 +34,6 @@ import {
 import type { StateId, US_State } from '../game/types';
 import { AudioManager } from '../utils/audioManager';
 import { notifyOnce } from '../utils/toast';
-import { isNativeRuntime } from '../utils/platform';
 import { friendlyAllocError } from '../game/allocErrors';
 import { RungTrack } from './RungTrack';
 
@@ -142,7 +143,7 @@ const StateGeo = memo(function StateGeo({
 
   const usState = STATES_BY_ID.get(stateId);
   const maxRungs = usState?.maxRungs ?? 8;
-  const nativeLook = typeof document !== 'undefined' && document.documentElement.classList.contains('native');
+  const nativeLook = typeof document !== 'undefined' && document.documentElement.classList.contains('game-ui');
   const fill = stateColor(rungs, securedById, maxRungs, colors, nativeLook);
   const hasPending = pendingRungs > 0;
   const { lead, second } = leadMargin(rungs);
@@ -177,6 +178,16 @@ const StateGeo = memo(function StateGeo({
     <Geography
       geography={geo}
       className={className}
+      role={isInteractive ? 'button' : undefined}
+      tabIndex={isInteractive ? 0 : undefined}
+      aria-label={`${usState?.name ?? stateId}, ${usState?.electoralVotes ?? 0} electoral votes`}
+      onKeyDown={isInteractive ? (e: React.KeyboardEvent<SVGPathElement>) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          onSelect(stateId, rect.x + rect.width / 2, rect.y + rect.height / 2);
+        }
+      } : undefined}
       onClick={isInteractive ? (e: React.MouseEvent) => onSelect(stateId, e.clientX, e.clientY) : undefined}
       onMouseEnter={(e: React.MouseEvent) => onHover(stateId, e.clientX, e.clientY)}
       onMouseLeave={onLeave}
@@ -282,6 +293,11 @@ interface StateHoverCardProps {
   onClose: () => void;
 }
 
+function StateCardFocus({ panelRef, onClose }: { panelRef: RefObject<HTMLDivElement | null>; onClose: () => void }) {
+  useDialogFocus(panelRef, onClose);
+  return null;
+}
+
 function StateHoverCard({ stateId, x, y, interactive, onClose }: StateHoverCardProps) {
   const usState = STATES_BY_ID.get(stateId);
   const rungs = useGameStore((s) => s.rungs[stateId] ?? {});
@@ -307,7 +323,7 @@ function StateHoverCard({ stateId, x, y, interactive, onClose }: StateHoverCardP
   // On web/pointer it's a popover positioned at the tap point, clamped on-screen
   // to the viewport minus safe-area insets (useLayoutEffect runs before paint so
   // it never flashes off-screen / behind the notch).
-  const docked = interactive && isNativeRuntime();
+  const docked = interactive;
   const cardRef = useRef<HTMLDivElement>(null);
   const [coords, setCoords] = useState<{ left: number; top: number }>(
     () => ({ left: x + 16, top: Math.max(y - 20, 8) }),
@@ -362,14 +378,19 @@ function StateHoverCard({ stateId, x, y, interactive, onClose }: StateHoverCardP
       {interactive && <div className="popover-backdrop" onClick={onClose} />}
       <div
         ref={cardRef}
+        role={interactive ? 'dialog' : undefined}
+        aria-modal={interactive ? true : undefined}
+        aria-label={interactive ? `${usState.name} campaign` : undefined}
+        tabIndex={interactive ? -1 : undefined}
         className={`state-card${interactive ? ' state-card--pinned' : ''}${docked ? ' state-card--docked' : ''}`}
         style={docked ? undefined : { left: coords.left, top: coords.top }}
       >
+        {interactive && <StateCardFocus panelRef={cardRef} onClose={onClose} />}
         <div className="state-card__header">
           <span className="state-card__name">{usState.name}</span>
           <span className="state-card__ev">{usState.electoralVotes} EV</span>
           {interactive && (
-            <button type="button" className="state-card__close" onClick={onClose}>×</button>
+            <button type="button" className="state-card__close" aria-label="Close state" onClick={onClose}>×</button>
           )}
         </div>
 
@@ -582,7 +603,7 @@ export function ElectionMap({ tallyActiveStateId, tallyRevealedIds, highlightedS
 
   const isInteractive = phase === 'PLANNING';
   const activeHex = activePlayer ? (colors[activePlayer.id]?.hex ?? '#facc15') : '#facc15';
-  const nativeLook = typeof document !== 'undefined' && document.documentElement.classList.contains('native');
+  const nativeLook = typeof document !== 'undefined' && document.documentElement.classList.contains('game-ui');
   const maxZoom = nativeLook ? 3 : 8;
   const zoomStep = nativeLook ? 1.25 : 1.5;
   const translateExtent: [[number, number], [number, number]] = nativeLook
@@ -650,9 +671,10 @@ export function ElectionMap({ tallyActiveStateId, tallyRevealedIds, highlightedS
       >
         <ComposableMap
           projection="geoAlbersUsa"
+          projectionConfig={{ scale: 780 }}
           width={800}
-          height={500}
-          style={{ width: '100%', height: '100%' }}
+          height={400}
+          className="campaign-board-map"
         >
           <defs>
             {/* Brand-orange glow, applied only to the selected state (perf-safe). */}
@@ -695,6 +717,12 @@ export function ElectionMap({ tallyActiveStateId, tallyRevealedIds, highlightedS
                       isSelected={pinned?.stateId === stateId}
                     />,
                   );
+                  if (!SMALL_STATES.has(stateId)) {
+                    const [cx, cy] = path.centroid(geo);
+                    if (Number.isFinite(cx) && Number.isFinite(cy)) pipNodes.push(
+                      <text key={`label-${stateId}`} className="board-state-label" x={cx} y={cy - 7} textAnchor="middle" pointerEvents="none">{stateId}</text>,
+                    );
+                  }
                   // Coalition-unlock progress pips: only while planning, drawn after
                   // every state path so they're never hidden behind a neighbour.
                   if (isInteractive && activePlayer) {

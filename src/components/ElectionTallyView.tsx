@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { useGameStore, usePlayerColors } from '../game/store';
 import { ALL_STATES } from '../game/statesData';
+import { Portrait } from './Portrait';
+import { CANDIDATE_MAP } from '../game/candidates';
 import { ElectionMap } from './ElectionMap';
 import type { StateId } from '../game/types';
 import { buildFinalTallySnapshot, buildTallyHighlights, tallyHighlightLabel, type TallyHighlight } from '../game/endgameHighlights';
@@ -186,7 +188,7 @@ function TallyHud({
             style={{ ['--p-color' as string]: color?.hex ?? '#888' }}
           >
             <div className="tally-hud__top">
-              <span className="tally-hud__portrait">{p.name.slice(0, 2).toUpperCase()}</span>
+              <Portrait className="tally-hud__portrait" src={CANDIDATE_MAP[p.candidateId]?.portraitUrl ?? ''} initials={p.name.slice(0, 2).toUpperCase()} name={p.name} />
               <span className="tally-hud__name">{p.name}</span>
             </div>
             <span className={`tally-hud__ev${poppingPlayer === p.id ? ' tally-hud__ev--popping' : ''}`}>

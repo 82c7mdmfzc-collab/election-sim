@@ -81,7 +81,7 @@ export function AuthGate({ onClose, onViewLeaderboard }: AuthGateProps) {
           <UsernameClaim />
         ) : (
           <>
-            <div className="auth-tabs native-only" role="tablist" aria-label="Account sections">
+            <div className="auth-tabs game-only" role="tablist" aria-label="Account sections">
               {[
                 ['profile', 'Profile'],
                 ['progress', 'Progress'],

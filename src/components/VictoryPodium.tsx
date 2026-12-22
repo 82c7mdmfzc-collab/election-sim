@@ -11,8 +11,6 @@ import type { ShareCardVariant } from './ShareCard';
 import { track } from '../utils/analytics';
 import { RewardReveal } from './RewardReveal';
 import { Avatar } from './Avatar';
-import { NextChallengeHint, ProgressPanel } from './ProgressPanel';
-import { isNativeRuntime } from '../utils/platform';
 import { haptic } from '../utils/haptics';
 import { useProfile } from '../hooks/useProfile';
 
@@ -26,7 +24,7 @@ const CONFETTI_COLORS = [
 ];
 
 // Confetti particles — fewer on native for a calmer finish screen
-const CONFETTI_COUNT = isNativeRuntime() ? 12 : 40;
+const CONFETTI_COUNT = 16;
 const CONFETTI_PARTICLES = Array.from({ length: CONFETTI_COUNT }, (_, i) => {
   const seed = (i * 7 + 13) % 100;
   const seed2 = (i * 11 + 5) % 100;
@@ -243,10 +241,9 @@ export function VictoryPodium() {
   const runnerUpEV = runnerUp ? electionResult?.evByPlayer[runnerUp.id] ?? 0 : 0;
   const marginOver270 = winner ? Math.max(0, winnerEVs - 270) : 0;
 
-  const native = isNativeRuntime();
 
   return (
-    <div className={`victory-podium${native ? ' victory-podium--native' : ''}`}>
+    <div className="victory-podium victory-podium--native">
       {/* Confetti layer */}
       <div className="confetti-layer" aria-hidden>
         {CONFETTI_PARTICLES.map((p, i) => (
@@ -271,8 +268,8 @@ export function VictoryPodium() {
         className="victory-main"
         style={{ ['--p-color' as string]: winnerColor }}
       >
-        {!native && <div className="victory-sunburst" aria-hidden />}
-        {!native && <div className="victory-label">ELECTOR PROJECTS</div>}
+        <div className="victory-sunburst" aria-hidden />
+        <div className="victory-label">CAMPAIGN COMPLETE</div>
         <div className="victory-portrait">
           {winner ? (
             <Avatar
@@ -306,15 +303,11 @@ export function VictoryPodium() {
       </div>
 
       <div className="victory-side">
+        <div className="victory-summary">
         {/* Campaign Funds payout */}
         <div className="victory-rewards">
           <RewardReveal />
-          {!native && (
-            <>
-              <ProgressPanel compact showAll={false} />
-              <NextChallengeHint context="victory" />
-            </>
-          )}
+
         </div>
 
         {/* Leaderboard */}
@@ -367,11 +360,11 @@ export function VictoryPodium() {
           })}
         </div>
 
+        </div>
         <div className="victory-cta">
           <button type="button" onClick={runItBack}>
             {multiplayerMode === 'online' ? 'New Lobby' : 'Run It Back'}
           </button>
-          {native ? (
             <>
               <button
                 type="button"
@@ -394,38 +387,7 @@ export function VictoryPodium() {
                 </button>
               </div>
             </>
-          ) : (
-            <>
-              <button type="button" className="victory-challenge-btn" onClick={tryNextChallenge}>
-                Try Next Challenge
-              </button>
-              <button
-                type="button"
-                className="victory-share-btn"
-                onClick={() => handleShare('portrait')}
-                disabled={sharing !== null}
-              >
-                {sharing === 'portrait' ? 'Preparing…' : 'Share Story'}
-              </button>
-              <button
-                type="button"
-                className="victory-share-btn victory-share-btn--alt"
-                onClick={() => handleShare('landscape')}
-                disabled={sharing !== null}
-              >
-                {sharing === 'landscape' ? 'Preparing…' : 'Share Card'}
-              </button>
-              {multiplayerMode === 'online' && (
-                <button
-                  type="button"
-                  style={{ marginLeft: '0.75rem', background: 'var(--panel-2)', color: 'var(--text)' }}
-                  onClick={() => { AudioManager.play('click'); returnToMenu(); }}
-                >
-                  Return to Menu
-                </button>
-              )}
-            </>
-          )}
+
         </div>
       </div>
     </div>
