@@ -1,0 +1,37 @@
+easy x2              n=240 seats 43%/57%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r7.0 limit 0% | winner: secured 6.3 none 1%, coalitions 7.1 none 0%, networks 0.2; first coal r1.7 first secure r5.8
+   income base/coal/net 44%/54%/2% netPayback 6.0 | losses/game 2.9 with money 1.9 avg $49k
+   ecoLeadWins 82% voteLeadWins 71% comeback 20% lastLead 53% margin 129.3 | undecided 15.9 support 4.5 uncalled 13.5 first270 93% tiebreak 0% clinch 0% clashes 14.5 stops 8.3
+medium x2            n=240 seats 48%/52%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.9 limit 0% | winner: secured 10.4 none 1%, coalitions 7.4 none 0%, networks 0.3; first coal r1.6 first secure r5.2
+   income base/coal/net 42%/55%/3% netPayback 5.7 | losses/game 2.4 with money 1.6 avg $43k
+   ecoLeadWins 83% voteLeadWins 73% comeback 21% lastLead 44% margin 173.0 | undecided 10.8 support 4.7 uncalled 7.5 first270 97% tiebreak 0% clinch 0% clashes 22.1 stops 10.0
+hard x2              n=240 seats 47%/53%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.8 limit 0% | winner: secured 13.0 none 0%, coalitions 7.2 none 0%, networks 0.4; first coal r1.7 first secure r4.3
+   income base/coal/net 42%/54%/4% netPayback 5.1 | losses/game 2.1 with money 1.4 avg $42k
+   ecoLeadWins 80% voteLeadWins 79% comeback 18% lastLead 37% margin 162.4 | undecided 11.6 support 3.4 uncalled 6.2 first270 98% tiebreak 0% clinch 0% clashes 24.3 stops 10.7
+easy x3              n=120 seats 37%/38%/25%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.7 limit 0% | winner: secured 7.0 none 1%, coalitions 5.9 none 0%, networks 0.2; first coal r1.6 first secure r5.1
+   income base/coal/net 47%/50%/2% netPayback 5.7 | losses/game 3.2 with money 2.1 avg $41k
+   ecoLeadWins 74% voteLeadWins 65% comeback 33% lastLead 53% margin 89.2 | undecided 9.9 support 4.2 uncalled 27.8 first270 32% tiebreak 0% clinch 0% clashes 29.6 stops 8.3
+medium x3            n=120 seats 34%/37%/29%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.6 limit 0% | winner: secured 8.7 none 0%, coalitions 5.9 none 0%, networks 0.3; first coal r1.6 first secure r4.5
+   income base/coal/net 47%/50%/2% netPayback 5.7 | losses/game 2.9 with money 2.0 avg $41k
+   ecoLeadWins 78% voteLeadWins 73% comeback 24% lastLead 49% margin 104.8 | undecided 11.3 support 4.5 uncalled 20.7 first270 45% tiebreak 0% clinch 0% clashes 39.4 stops 9.6
+hard x3              n=120 seats 33%/46%/22%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.5 limit 0% | winner: secured 10.8 none 0%, coalitions 6.0 none 0%, networks 0.4; first coal r1.5 first secure r3.5
+   income base/coal/net 45%/52%/4% netPayback 5.2 | losses/game 2.7 with money 1.8 avg $37k
+   ecoLeadWins 78% voteLeadWins 76% comeback 24% lastLead 48% margin 104.9 | undecided 9.7 support 2.5 uncalled 21.6 first270 39% tiebreak 0% clinch 0% clashes 43.7 stops 10.3
+easy x4              n=120 seats 23%/29%/26%/23%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.3 limit 0% | winner: secured 6.7 none 1%, coalitions 5.0 none 0%, networks 0.2; first coal r1.6 first secure r4.4
+   income base/coal/net 53%/46%/1% netPayback 5.9 | losses/game 3.6 with money 2.4 avg $45k
+   ecoLeadWins 72% voteLeadWins 63% comeback 32% lastLead 62% margin 71.8 | undecided 12.9 support 3.6 uncalled 55.9 first270 5% tiebreak 0% clinch 0% clashes 44.5 stops 8.2
+medium x4            n=120 seats 28%/20%/21%/32%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.4 limit 0% | winner: secured 7.6 none 0%, coalitions 5.0 none 0%, networks 0.3; first coal r1.6 first secure r4.0
+   income base/coal/net 52%/45%/3% netPayback 5.8 | losses/game 3.0 with money 2.3 avg $39k
+   ecoLeadWins 72% voteLeadWins 66% comeback 27% lastLead 56% margin 77.0 | undecided 17.3 support 4.4 uncalled 56.1 first270 14% tiebreak 0% clinch 0% clashes 57.6 stops 9.4
+hard x4              n=120 seats 24%/28%/23%/26%
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.1 limit 0% | winner: secured 8.6 none 0%, coalitions 4.9 none 1%, networks 0.3; first coal r1.5 first secure r3.0
+   income base/coal/net 50%/46%/4% netPayback 5.2 | losses/game 2.7 with money 1.9 avg $46k
+   ecoLeadWins 73% voteLeadWins 66% comeback 25% lastLead 51% margin 83.5 | undecided 8.1 support 1.9 uncalled 62.0 first270 14% tiebreak 1% clinch 0% clashes 63.0 stops 9.9
+22.6s

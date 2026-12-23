@@ -1,0 +1,59 @@
+region v medium      n=40 region wins 0%
+   rounds 14.6 (13-18, p10 13 p90 17) entered r12.6 limit 0% | winner: secured 14.4 none 0%, coalitions 9.2 none 0%, networks 2.0; first coal r3.7 first secure r7.6
+   income base/coal/net 42%/42%/15% netPayback 6.6 | losses/game 2.4 with money 1.1 avg $34k
+   ecoLeadWins 93% voteLeadWins 78% comeback 3% lastLead 44% margin 382.9 | undecided 26.6 support 1.0 uncalled 0.0 first270 100% tiebreak 0% clinch 10% clashes 9.6 stops 7.0
+networks v medium    n=40 networks wins 0%
+   rounds 15.8 (13-24, p10 14 p90 19) entered r13.5 limit 3% | winner: secured 20.9 none 0%, coalitions 9.6 none 0%, networks 1.7; first coal r3.6 first secure r7.7
+   income base/coal/net 43%/44%/13% netPayback 10.1 | losses/game 2.1 with money 0.9 avg $27k
+   ecoLeadWins 100% voteLeadWins 85% comeback 8% lastLead 20% margin 398.6 | undecided 31.1 support 1.4 uncalled 0.0 first270 100% tiebreak 0% clinch 15% clashes 13.7 stops 8.0
+raider v medium      n=40 raider wins 0%
+   rounds 16.3 (14-24, p10 14 p90 18) entered r14.2 limit 3% | winner: secured 23.9 none 0%, coalitions 9.9 none 0%, networks 1.9; first coal r4.0 first secure r5.7
+   income base/coal/net 43%/42%/15% netPayback 6.6 | losses/game 2.9 with money 2.1 avg $29k
+   ecoLeadWins 92% voteLeadWins 70% comeback 10% lastLead 48% margin 436.9 | undecided 22.0 support 0.4 uncalled 0.0 first270 100% tiebreak 0% clinch 20% clashes 18.4 stops 8.2
+margins v medium     n=40 margins wins 0%
+   rounds 14.9 (13-18, p10 13 p90 17) entered r12.8 limit 0% | winner: secured 17.4 none 0%, coalitions 9.3 none 0%, networks 1.8; first coal r3.9 first secure r4.8
+   income base/coal/net 44%/41%/15% netPayback 6.5 | losses/game 1.6 with money 0.7 avg $26k
+   ecoLeadWins 93% voteLeadWins 44% comeback 28% lastLead 61% margin 334.1 | undecided 40.4 support 3.9 uncalled 0.0 first270 100% tiebreak 0% clinch 8% clashes 14.8 stops 7.8
+surge v medium       n=40 surge wins 0%
+   rounds 14.9 (12-24, p10 13 p90 17) entered r12.7 limit 3% | winner: secured 17.0 none 0%, coalitions 9.2 none 0%, networks 1.9; first coal r3.6 first secure r8.7
+   income base/coal/net 42%/43%/15% netPayback 6.5 | losses/game 1.7 with money 0.9 avg $33k
+   ecoLeadWins 93% voteLeadWins 69% comeback 8% lastLead 43% margin 349.1 | undecided 34.4 support 2.0 uncalled 0.0 first270 100% tiebreak 0% clinch 8% clashes 9.9 stops 7.4
+bargain v medium     n=40 bargain wins 0%
+   rounds 15.2 (13-24, p10 13 p90 17) entered r12.8 limit 3% | winner: secured 17.3 none 0%, coalitions 9.8 none 0%, networks 2.1; first coal r4.0 first secure r3.4
+   income base/coal/net 42%/43%/16% netPayback 6.3 | losses/game 0.8 with money 0.4 avg $38k
+   ecoLeadWins 100% voteLeadWins 90% comeback 8% lastLead 40% margin 296.6 | undecided 9.8 support 0.6 uncalled 0.0 first270 100% tiebreak 0% clinch 15% clashes 11.4 stops 7.6
+passive v medium     n=40 passive wins 3%
+   rounds 15.5 (13-19, p10 13 p90 18) entered r13.5 limit 0% | winner: secured 14.7 none 0%, coalitions 8.7 none 0%, networks 2.1; first coal r2.4 first secure r6.6
+   income base/coal/net 46%/37%/17% netPayback 6.6 | losses/game 6.8 with money 3.6 avg $34k
+   ecoLeadWins 46% voteLeadWins 46% comeback 28% lastLead 55% margin 351.9 | undecided 33.4 support 2.4 uncalled 0.0 first270 100% tiebreak 0% clinch 8% clashes 14.1 stops 7.6
+region v hard        n=40 region wins 0%
+   rounds 14.1 (12-18, p10 13 p90 17) entered r12.0 limit 0% | winner: secured 19.8 none 0%, coalitions 9.3 none 0%, networks 2.9; first coal r3.6 first secure r6.5
+   income base/coal/net 40%/37%/22% netPayback 5.9 | losses/game 2.5 with money 1.3 avg $31k
+   ecoLeadWins 95% voteLeadWins 68% comeback 0% lastLead 51% margin 338.8 | undecided 16.4 support 0.0 uncalled 0.0 first270 100% tiebreak 0% clinch 13% clashes 7.9 stops 6.9
+networks v hard      n=40 networks wins 0%
+   rounds 15.9 (13-24, p10 14 p90 18) entered r13.3 limit 3% | winner: secured 22.6 none 0%, coalitions 9.6 none 0%, networks 2.0; first coal r3.4 first secure r5.6
+   income base/coal/net 44%/42%/14% netPayback 9.4 | losses/game 1.7 with money 0.8 avg $27k
+   ecoLeadWins 100% voteLeadWins 95% comeback 13% lastLead 22% margin 381.1 | undecided 22.0 support 1.6 uncalled 0.0 first270 100% tiebreak 0% clinch 8% clashes 9.7 stops 7.4
+raider v hard        n=40 raider wins 0%
+   rounds 15.5 (13-24, p10 14 p90 18) entered r13.0 limit 3% | winner: secured 27.7 none 0%, coalitions 9.9 none 0%, networks 2.8; first coal r3.7 first secure r4.3
+   income base/coal/net 39%/39%/22% netPayback 5.9 | losses/game 1.8 with money 1.1 avg $23k
+   ecoLeadWins 100% voteLeadWins 80% comeback 3% lastLead 50% margin 454.6 | undecided 19.7 support 0.2 uncalled 0.0 first270 100% tiebreak 0% clinch 23% clashes 16.1 stops 8.1
+margins v hard       n=40 margins wins 0%
+   rounds 14.3 (13-18, p10 13 p90 17) entered r12.3 limit 0% | winner: secured 22.0 none 0%, coalitions 9.8 none 0%, networks 2.8; first coal r3.8 first secure r4.0
+   income base/coal/net 39%/39%/22% netPayback 5.9 | losses/game 1.3 with money 0.7 avg $29k
+   ecoLeadWins 95% voteLeadWins 35% comeback 35% lastLead 63% margin 380.8 | undecided 28.6 support 2.4 uncalled 0.0 first270 100% tiebreak 0% clinch 15% clashes 13.3 stops 7.9
+surge v hard         n=40 surge wins 0%
+   rounds 14.1 (13-18, p10 13 p90 17) entered r12.2 limit 0% | winner: secured 18.9 none 0%, coalitions 9.2 none 0%, networks 2.8; first coal r3.4 first secure r5.7
+   income base/coal/net 40%/38%/22% netPayback 5.9 | losses/game 2.0 with money 0.9 avg $29k
+   ecoLeadWins 83% voteLeadWins 53% comeback 20% lastLead 56% margin 342.1 | undecided 29.7 support 4.7 uncalled 0.0 first270 100% tiebreak 0% clinch 8% clashes 8.1 stops 7.3
+bargain v hard       n=40 bargain wins 0%
+   rounds 14.7 (13-24, p10 13 p90 17) entered r12.3 limit 3% | winner: secured 18.7 none 0%, coalitions 9.8 none 0%, networks 2.9; first coal r3.9 first secure r3.4
+   income base/coal/net 39%/39%/22% netPayback 5.9 | losses/game 0.5 with money 0.3 avg $26k
+   ecoLeadWins 100% voteLeadWins 85% comeback 3% lastLead 43% margin 305.6 | undecided 14.1 support 1.4 uncalled 0.0 first270 100% tiebreak 0% clinch 10% clashes 12.2 stops 7.6
+passive v hard       n=40 passive wins 0%
+   rounds 14.7 (13-24, p10 13 p90 17) entered r12.5 limit 3% | winner: secured 19.7 none 0%, coalitions 9.1 none 0%, networks 3.1; first coal r2.7 first secure r4.8
+   income base/coal/net 41%/35%/24% netPayback 6.0 | losses/game 4.6 with money 2.7 avg $29k
+   ecoLeadWins 60% voteLeadWins 55% comeback 25% lastLead 56% margin 367.6 | undecided 26.4 support 0.6 uncalled 0.0 first270 100% tiebreak 0% clinch 15% clashes 14.3 stops 7.8
+
+field: hard 100%  medium 100%  passive 1%  region 0%  networks 0%  raider 0%  margins 0%  surge 0%  bargain 0%
+12.2s

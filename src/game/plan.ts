@@ -59,7 +59,7 @@ export function quoteMove(
     if (planned.some((p) => p.kind === 'ability')) return no('Already planned.');
     const type = abilityOf(working).archetype;
     if (ARCHETYPES[type].target === 'none') {
-      return { ok: true, purchase: { kind, targetId: '', rungs: 0, cost: 0, walletDraw: type === 'machine' ? machineDraw(state, working) : [] } };
+      return { ok: true, purchase: { kind, targetId: '', rungs: 0, cost: 0, walletDraw: type === 'machine' && rules.version === 2 ? machineDraw(state, working) : [] } };
     }
     if (!STATE_MAP[targetId]) return no('Choose a state.');
     if (state.securedBy[targetId] || state.calledStates?.[targetId]) return no('That state is already decided.');
@@ -72,7 +72,7 @@ export function quoteMove(
     return { ok: true, purchase: { kind, targetId, rungs: 0, cost: 0, walletDraw: [] } };
   }
 
-  if (rules.version === 2) {
+  if (rules.version >= 2) {
     const decided = kind === 'state' ? state.securedBy[targetId] || state.calledStates?.[targetId] : state.natSecuredBy[targetId];
     if (decided) return no('That is already decided.');
   }

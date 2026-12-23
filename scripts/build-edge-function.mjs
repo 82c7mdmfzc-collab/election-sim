@@ -28,6 +28,7 @@ const FILES = [
   'engine.ts',
   'bot.ts',
   'botV2.ts',
+  'botV3.ts',
   'personalities.ts',
   'abilities.ts',
   'rules.ts',

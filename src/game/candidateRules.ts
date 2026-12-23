@@ -5,6 +5,7 @@
  */
 import type { CandidateDef } from './candidates';
 import type { CampaignMode } from './rules';
+import type { RulesVersion } from './types';
 
 /** Cash per round before the ruleset multiplier ($1k). Set by simulation; see docs/elector-2/BALANCE.md. */
 export const ROUND_INCOME: Record<string, number> = {
@@ -18,7 +19,15 @@ export const QUICK_INCOME: Record<string, number> = {
   ronald_reagan: 239, washington: 283, starmer: 244, farage: 252, jfk: 249,
 };
 
-export function candidateForRules(c: CandidateDef, version: 1 | 2 | undefined, mode?: CampaignMode): CandidateDef {
+/** Rules 3: money at the start and each round before modifiers ($1k). */
+export const START_V3 = { standard: 400, quick: 450 } as const;
+export const INCOME_V3: Record<CampaignMode, Record<string, number>> = {
+  standard: { tooley: 290, trump: 250, harris: 240, lincoln: 260, joe_biden: 240, ronald_reagan: 225, washington: 300, starmer: 220, farage: 250, jfk: 230 },
+  quick: { tooley: 310, trump: 290, harris: 300, lincoln: 275, joe_biden: 265, ronald_reagan: 295, washington: 330, starmer: 220, farage: 330, jfk: 280 },
+};
+
+export function candidateForRules(c: CandidateDef, version: RulesVersion | undefined, mode: CampaignMode = 'standard'): CandidateDef {
+  if (version === 3) return { ...c, startingCash: START_V3[mode] + (c.startingCash - 250), baseIncome: INCOME_V3[mode][c.id] ?? 250 };
   if (version !== 2) return c;
   return { ...c, startingCash: 270 + (c.startingCash - 250), baseIncome: (mode === 'quick' ? QUICK_INCOME : ROUND_INCOME)[c.id] ?? 250 };
 }

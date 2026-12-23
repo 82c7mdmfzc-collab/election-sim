@@ -1,4 +1,6 @@
 export type PlayerId = string;
+/** Rules a match can be played under. Absent on a match means 1. */
+export type RulesVersion = 1 | 2 | 3;
 import type { Ruleset } from './rules';
 
 export type StateId = string;
@@ -105,10 +107,18 @@ export interface GameState {
   /** Ids of the modifiers rolled at game start (drives the reveal + HUD chip). */
   activeModifierIds?: string[];
   // ── Rules 2.0 (all optional: absent = a pre-2.0 match, see rules.ts) ─────────
-  rulesVersion?: 1 | 2;
+  rulesVersion?: RulesVersion;
   mode?: 'standard' | 'quick';
   /** Seeds headlines, bots and the last-resort tiebreak. */
   matchSeed?: number;
+  /**
+   * Rules 3 matches played on one device: seeds the election call, so reloading can
+   * never change it. Never handed to bots, and never set online, where the server
+   * draws fresh randomness once per round instead.
+   */
+  electionSeed?: number;
+  /** Rules 3: this campaign was started with Headlines on. */
+  headlines?: boolean;
   /** Runoff rounds added after the calendar Election Day. */
   extraRounds?: number;
   /** States locked for a battleground round. */
@@ -151,12 +161,24 @@ export interface GameModifiers {
   octoberSurprise?: boolean;
   /** Shorter ladders: secure at 6 / 8 / 12 (Rules 2.0). Derived from the ruleset. */
   shortLadder?: boolean;
+  /** Levels and prices of a Rules 3 match. Derived from the ruleset, never stored. */
+  ladder?: Ladder;
   /** Coalition payout multipliers this round (headline payday). Derived. */
   coalitionBoost?: Record<StateGroupId, number>;
   /** Per-state price multipliers this round (headline sale, Rally). Derived, never stored. */
   stateCostMults?: Record<StateId, number>;
   /** States whose first-visit limit is lifted this round (Ground Game). Derived. */
   openStates?: Record<StateId, true>;
+}
+
+/** Influence levels and price shape. Triples are small states / medium states / megastates. */
+export interface Ladder {
+  readonly hold: readonly [number, number, number];
+  readonly secure: readonly [number, number, number];
+  /** Price multiplier on the first influence in a state. */
+  readonly open: number;
+  /** Price multiplier on every influence. */
+  readonly price: number;
 }
 
 // ── Pending allocation (per player, hidden until resolution) ──────────────────
@@ -246,16 +268,33 @@ export interface RoundRecord {
   ev: Record<PlayerId, number>;
   /** States that changed hands this round. */
   flips: [StateId, PlayerId][];
+  /** Rules 3: each campaign's money this round. */
+  books?: Record<PlayerId, RoundBooks>;
+}
+
+/** Where one campaign's money came from and went in one round ($1k units). */
+export interface RoundBooks {
+  spent: number;
+  base: number;
+  coalition: number;
+  network: number;
+  /** Kept back by a collision or a blocked state. */
+  wasted: number;
+  /** Unspent coalition reserves lost with control. */
+  forfeited: number;
 }
 
 export type TurnEvent =
   | { type: 'ability'; playerId: PlayerId; targetId: string }
   | { type: 'gain'; playerId: PlayerId; targetId: string; national: boolean; from: number; to: number; cost: number }
-  | { type: 'clash'; targetId: string; national: boolean; playerIds: PlayerId[]; refund: number; lost: number }
+  | { type: 'clash'; targetId: string; national: boolean; playerIds: PlayerId[]; refund: number; lost: number; /** The state was untouched, so each campaign kept one influence. */ opened?: boolean }
   | { type: 'blocked'; playerId: PlayerId; byId: PlayerId; targetId: StateId; refund: number }
   | { type: 'flip'; targetId: StateId; from: PlayerId | null; to: PlayerId; ev: number }
   | { type: 'secure'; playerId: PlayerId; targetId: string; national: boolean }
-  | { type: 'coalition'; groupId: string; from: PlayerId | null; to: PlayerId | null }
+  /** `forfeited` is what `from` had left in that reserve; `lostPay` and `newPay` are per round. */
+  | { type: 'coalition'; groupId: string; from: PlayerId | null; to: PlayerId | null; forfeited?: number; lostPay?: number; newPay?: number }
+  /** Rules 3: income by source, in the order it was paid. */
+  | { type: 'income'; playerId: PlayerId; base: number; coalitions: Record<StateGroupId, number>; networks: Record<NationalGroupId, number> }
   | { type: 'headline'; playerId: PlayerId; targetId: StateId; amount: number };
 
 // ── Multiplayer / Supabase types ──────────────────────────────────────────────
@@ -310,7 +349,7 @@ export interface WaitingLobbyState {
   hostPlayerId: string;
   players: WaitingPlayer[];
   /** Rules the match will use. Absent means the original rules (older clients and servers). */
-  rulesVersion?: 1 | 2;
+  rulesVersion?: RulesVersion;
   mode?: 'standard' | 'quick';
   /** Host opted into "Crazy Mode" (2 guaranteed modifiers). Read by create_lobby. */
   crazyMode?: boolean;
