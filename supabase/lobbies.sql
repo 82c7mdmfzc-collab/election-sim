@@ -63,6 +63,21 @@ create index if not exists lobby_participants_uid_idx
 alter table public.lobbies            enable row level security;
 alter table public.lobby_participants enable row level security;
 
+-- ── Plans: hidden until the round resolves ───────────────────────────────────
+-- The lobby row is readable by everyone in the match, so a submitted plan must not
+-- sit in it. No policies and no grants: only the Edge Function reads this table.
+create table if not exists public.lobby_plans (
+  lobby_id   uuid not null references public.lobbies(id) on delete cascade,
+  player_id  text not null,
+  turn       integer not null,
+  pending    jsonb not null,
+  updated_at timestamptz not null default now(),
+  primary key (lobby_id, player_id)
+);
+alter table public.lobby_plans enable row level security;
+revoke all on public.lobby_plans from public, anon, authenticated;
+grant select on public.lobby_plans to service_role;
+
 -- ── Drop ALL pre-existing policies (the ad-hoc table shipped with a permissive
 --    "read/write for all" policy under an unknown name; `drop policy if exists`
 --    by our own name would miss it and it would OR with ours, leaving the table
@@ -774,14 +789,14 @@ begin
     v_submitted := v_submitted || to_jsonb(p_player_id);
   end if;
 
-  -- Build the path as a real text[] (array['pendingSubmissions', p_player_id])
-  -- rather than concatenating p_player_id into a '{...}' path literal. The array
-  -- form treats p_player_id as a single, literal path element, so a crafted id
-  -- containing ',' or '}' can't inject extra JSON path segments.
+  -- The plan goes where no player can read it; the shared row only says who is ready.
+  -- Both happen in this transaction, so a full `submittedPlayers` means every plan is in.
+  insert into public.lobby_plans (lobby_id, player_id, turn, pending)
+  values (p_lobby_id, p_player_id, (v_state->>'turn')::integer, p_pending)
+  on conflict (lobby_id, player_id) do update set turn = excluded.turn, pending = excluded.pending, updated_at = now();
+
   update public.lobbies
-     set game_state = jsonb_set(
-           jsonb_set(v_state, array['pendingSubmissions', p_player_id], p_pending, true),
-           '{submittedPlayers}', v_submitted, true),
+     set game_state = jsonb_set(v_state, '{submittedPlayers}', v_submitted, true),
          updated_at = now()
    where id = p_lobby_id;
 end;

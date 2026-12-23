@@ -3,7 +3,7 @@ import { resolveLobbyTurn } from './resolveLobbyTurn';
 import { buildLobbyGameStateFromWaiting, buildPendingSubmission } from './lobbySecurity';
 import { ALL_STATES } from './statesData';
 import { NATIONAL_GROUPS, STATE_GROUPS } from './config';
-import type { LobbyGameState, PlayerState } from './types';
+import type { LobbyGameState, PendingPurchase, PlayerState, WaitingLobbyState } from './types';
 
 function makePlayer(id: string, overrides: Partial<PlayerState> = {}): PlayerState {
   return {
@@ -144,5 +144,30 @@ describe('resolveLobbyTurn', () => {
     ]);
     expect(result.error).toBeTruthy();
     expect(result.pending).toEqual([]);
+  });
+});
+
+describe('what only the server knows', () => {
+  const waiting = (): WaitingLobbyState => ({ playerCount: 3, hostPlayerId: 'a', rulesVersion: 3, mode: 'standard', players: [
+    { id: 'a', candidateId: 'harris', name: 'a', isHost: true }, { id: 'b', candidateId: 'trump', name: 'b', isHost: false },
+    { id: 'c', candidateId: 'lincoln', name: 'c', isHost: false, isBot: true, botDifficulty: 'hard' },
+  ] });
+  const lobby = () => ({ ...buildLobbyGameStateFromWaiting(waiting(), 0, null, 7)!, submittedPlayers: ['a', 'b'] });
+  const plan = [{ kind: 'state', targetId: 'OH', rungs: 1, cost: 0, walletDraw: [] }] as unknown as PendingPurchase[];
+
+  it('resolves plans kept outside the shared row, and re-prices them', () => {
+    const { resolved } = resolveLobbyTurn(lobby(), false, { plans: { a: plan } })!;
+    expect(resolved.rungs.OH.a).toBe(1);
+    expect(resolved.lastRoundPurchases!.find((p) => p.playerId === 'a')!.cost).toBeGreaterThan(0);
+  });
+
+  it('still resolves rooms whose plans are in the row', () => {
+    expect(resolveLobbyTurn({ ...lobby(), pendingSubmissions: { a: plan } })!.resolved.rungs.OH.a).toBe(1);
+  });
+
+  it('keeps a computer seat from being predicted out of the public match', () => {
+    const bot = (salt?: string) => JSON.stringify(resolveLobbyTurn(lobby(), false, { salt })!.resolved.lastRoundPurchases);
+    expect(bot('x')).toBe(bot('x'));
+    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(bot)).size).toBeGreaterThan(1);
   });
 });

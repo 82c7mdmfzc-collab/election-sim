@@ -33,12 +33,12 @@ export function seededRandom(seed: number): () => number {
 /**
  * A bot's finished, priced plan. Bots only ever receive a public view, so they
  * cannot see plans that have not been revealed. Seeded: the same match state
- * always gives the same plan.
+ * always gives the same plan, unless the server adds a `salt` players never see.
  */
-export function planBot(state: GameState, bot: PlayerState): PendingPurchase[] {
+export function planBot(state: GameState, bot: PlayerState, salt = ''): PendingPurchase[] {
   const difficulty = bot.botDifficulty ?? 'medium';
   const view = toBotView(state);
-  const rng = seededRandom(hashSeed(`${state.matchSeed ?? state.players[0]?.id}:${state.turn}:${bot.id}:${difficulty}`));
+  const rng = seededRandom(hashSeed(`${state.matchSeed ?? state.players[0]?.id}:${state.turn}:${bot.id}:${difficulty}${salt}`));
   const { version } = rulesFor(state);
   const intents = version === 3 ? planBotTurnV3(view, bot.id, difficulty, rng)
     : version === 2 ? planBotTurnV2(view, bot.id, difficulty, rng)

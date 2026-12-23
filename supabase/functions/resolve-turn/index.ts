@@ -246,7 +246,16 @@ Deno.serve(async (req: Request) => {
 
     // Force is only valid once the (server-evaluated) turn deadline has passed.
     const deadlinePassed = !!remote.turnDeadlineUtc && Date.now() >= remote.turnDeadlineUtc;
-    const outcome = resolveLobbyTurn(remote, force === true && deadlinePassed);
+    // Plans live in a table no player can read. A server whose SQL predates it still has
+    // them in the row, which resolveLobbyTurn falls back to.
+    const { data: kept, error: keptErr } = await admin
+      .from('lobby_plans').select('player_id, pending').eq('lobby_id', lobbyId).eq('turn', remote.turn);
+    // Only a missing table is expected. Anything else must not resolve a round without its plans.
+    if (keptErr && !['PGRST205', '42P01'].includes(keptErr.code)) return json({ error: 'plans unavailable' }, 503, cors);
+    const outcome = resolveLobbyTurn(remote, force === true && deadlinePassed, {
+      plans: Object.fromEntries((kept ?? []).map((k) => [k.player_id as string, k.pending])),
+      salt: String(secureRandom()),
+    });
     if (!outcome) return json({ skipped: 'not all submitted' }, 200, cors);
 
     // Compare-and-set: only write if the row is STILL in PLANNING. A concurrent
