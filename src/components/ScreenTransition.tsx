@@ -34,8 +34,8 @@ type Dir = 'push' | 'pop' | 'fade';
 // always take the fade tier — see the safety note above.
 const DEPTH: Record<string, number> = {
   menu: 0,
-  play: 1, shop: 1, daily: 1, online: 1, leaderboard: 1, season: 1, tutorial: 1,
-  bot: 2, single: 2,
+  friends: 1, candidates: 1, career: 1, shop: 1, daily: 1, bot: 1,
+  online: 2, single: 2, leaderboard: 2, season: 2,
 };
 
 // Semantic exceptions to the depth heuristic.
@@ -88,7 +88,7 @@ export function ScreenTransition({ screenKey, children }: {
   return (
     <div className={`screen-stage${exiting ? ' is-animating' : ''}`}>
       {exiting && (
-        <div className={`screen-layer screen-layer--exit-${exiting.dir}`} aria-hidden>
+        <div className={`screen-layer screen-layer--exit-${exiting.dir}`} aria-hidden inert>
           {exiting.node}
         </div>
       )}

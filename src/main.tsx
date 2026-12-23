@@ -16,6 +16,8 @@ import { isNativeRuntime } from './utils/platform'
 // shim's scheme check can miss). Idempotent — collapses with the inline add above.
 if (isNativeRuntime()) document.documentElement.classList.add('native');
 
+document.documentElement.classList.add('game-ui');
+
 AudioManager.init();
 AudioManager.setMuted(isMuted());
 initAnalytics();

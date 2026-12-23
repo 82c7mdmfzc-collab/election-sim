@@ -13,6 +13,7 @@
  * Until then, all state lives in local React state inside this component.
  */
 
+import { Emblem } from '../ui/Emblem';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CANDIDATE_MAP,
@@ -20,19 +21,21 @@ import {
   isCandidateAvailable,
   type CandidateDef,
 } from '../game/candidates';
-import { playerColorHex } from '../game/playerColors';
-import { DiceIcon } from './icons';
 import { isCrazyModeAvailable } from '../game/modifiers';
 import { useGameStore } from '../game/store';
 import { useProfile } from '../hooks/useProfile';
 import { AudioManager } from '../utils/audioManager';
-import { notifyError } from '../utils/toast';
+import { ABILITIES, ARCHETYPES } from '../game/abilities';
+import { Poster } from '../ui/Art';
+import { LEVEL } from '../ui/posters';
+import { inkOf } from '../ui/ink';
+import { Pick, Screen } from '../ui/Screen';
+import { MEDALS } from '../utils/career';
+import { notifyInfo } from '../utils/toast';
 import { sanitizeName } from '../utils/sanitize';
 import { track } from '../utils/analytics';
 import { Portrait } from './Portrait';
 import { Spinner } from './Spinner';
-import { Avatar } from './Avatar';
-import { CandidateStatsModal } from './CandidateStatsModal';
 import {
   supabase,
   rpcJoinLobbyPlayer,
@@ -45,7 +48,7 @@ import {
 } from '../utils/supabaseClient';
 import type { BotDifficulty, LobbyGameState, WaitingLobbyState, WaitingPlayer } from '../game/types';
 
-type Screen =
+type Step =
   | 'main'
   | 'creating'
   | 'waiting-host'
@@ -68,18 +71,13 @@ function randomId(): string {
   return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-const BOT_DIFFICULTIES: { id: BotDifficulty; label: string }[] = [
-  { id: 'easy', label: 'Easy' },
-  { id: 'medium', label: 'Medium' },
-  { id: 'hard', label: 'Hard' },
-  { id: 'impossible', label: 'Impossible' },
-];
+const BOT_LEVELS = MEDALS.map((m) => ({ value: m, label: LEVEL[m] }));
 
 const TIME_OPTIONS: { label: string; value: number | null }[] = [
   { label: '60s', value: 60 },
   { label: '90s', value: 90 },
-  { label: '2:00', value: 120 },
-  { label: 'Unlimited', value: null },
+  { label: '2m', value: 120 },
+  { label: 'Off', value: null },
 ];
 
 function friendlyJoinError(e: unknown): string {
@@ -90,48 +88,6 @@ function friendlyJoinError(e: unknown): string {
 }
 
 // ── Waiting-room player list (host + guest share this) ───────────────────
-function WaitingRoomPlayerList({
-  hostId,
-  waitingPlayers,
-  playerCount,
-}: {
-  hostId: string;
-  waitingPlayers: WaitingPlayer[];
-  playerCount: number;
-}) {
-  return (
-    <div className="mp-players">
-      {waitingPlayers.map((p) => {
-        const cand = CANDIDATE_MAP[p.candidateId];
-        return (
-          <div
-            key={p.id}
-            className="mp-player-row"
-            style={cand ? { ['--p-color' as string]: playerColorHex(cand.color) } : undefined}
-          >
-            <span className="mp-player-token">
-              <Avatar
-                src={cand?.portraitUrl ?? ''}
-                initials={p.name.slice(0, 2).toUpperCase()}
-                name={cand?.name ?? p.name}
-                className="cand-token"
-              />
-            </span>
-            <span className="mp-player-name">{p.name}</span>
-            <span className="mp-player-cand">{cand?.name ?? p.candidateId}</span>
-            {p.id === hostId && <span className="mp-player-badge">Host</span>}
-            {p.isBot && <span className="mp-player-badge">Computer{p.botDifficulty ? ` · ${p.botDifficulty}` : ''}</span>}
-          </div>
-        );
-      })}
-      {Array.from({ length: Math.max(0, playerCount - waitingPlayers.length) }).map((_, i) => (
-        <div key={`empty-${i}`} className="mp-player-row mp-player-row--empty">
-          Open seat
-        </div>
-      ))}
-    </div>
-  );
-}
 
 interface Props {
   onBack: () => void;
@@ -159,22 +115,20 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
     [unlocked],
   );
 
-  const [screen, setScreen]                 = useState<Screen>('main');
+  const [screen, setScreen]                 = useState<Step>('main');
   const [errorMsg, setErrorMsg]             = useState<string | null>(null);
   const [loading, setLoading]               = useState(false);
 
   // ── Create-flow state ──────────────────────────────────────────────────────
   const [playerCount, setPlayerCount]       = useState(2);
   const [crazyMode, setCrazyMode]           = useState(false);
+  const [mode, setMode]                     = useState<'quick' | 'standard'>('quick');
   // Availability captured once (Date.now() is banned in the render body).
   const [crazyAvailable]                    = useState(() => isCrazyModeAvailable(Date.now()));
   const [myCandidate, setMyCandidate]       = useState<CandidateDef | null>(null);
   const [botDifficulty, setBotDifficulty]   = useState<BotDifficulty>('medium');
   const [turnTimeLimit, setTurnTimeLimit]   = useState<number | null>(null);
 
-  // Candidate whose "click to see stats" popup is open (null = closed). Mirrors the
-  // Shop / Solo / Daily pickers: tap a card → CandidateStatsModal → Choose.
-  const [statsModalId, setStatsModalId]     = useState<string | null>(null);
 
   // ── Shared lobby state (set after create or join) ─────────────────────────
   const [lobby, setLobby]                   = useState<LobbyRow | null>(null);
@@ -187,6 +141,7 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
   const [guestCandidate, setGuestCandidate] = useState<CandidateDef | null>(null);
   const [publicLobbies, setPublicLobbies]   = useState<LobbyRow[]>([]);
   const [loadingPublic, setLoadingPublic]   = useState(false);
+  const [publicFailed, setPublicFailed]     = useState(false);
 
   // Stable ref to screen for use inside Realtime callbacks
   const screenRef = useRef(screen);
@@ -257,6 +212,7 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
       playerCount,
       hostPlayerId: hostId,
       players: [hostPlayer],
+      mode,
       crazyMode: crazyMode && crazyAvailable,
     };
 
@@ -353,12 +309,13 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
   // ── JOIN: list open public games ──────────────────────────────────────────
   async function loadPublicLobbies() {
     setLoadingPublic(true);
+    setPublicFailed(false);
     try {
       const data = await rpcListPublicLobbies();
       setPublicLobbies(data);
     } catch {
       track('online_match_failed', { reason: 'list_public_lobbies' });
-      notifyError('Could not load public games. Check your connection and try again.');
+      setPublicFailed(true);
     } finally {
       setLoadingPublic(false);
     }
@@ -481,40 +438,52 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
     (foundLobby?.game_state as WaitingLobbyState)?.players?.map((p) => p.candidateId) ?? [],
   );
 
-  const statsCandidate = statsModalId ? CANDIDATE_MAP[statsModalId] ?? null : null;
   const joinablePublicLobbies = publicLobbies.filter((row) => row.id !== activeLobbyId);
 
-  // Stats popup shared by the host (creating) and guest (picking) pickers — same
-  // CandidateStatsModal the Solo / Daily / local pickers use, so the action is
-  // "Choose" (or "Taken" for a candidate another player already claimed).
-  function renderStatsModal() {
-    if (!statsCandidate) return null;
-    const close = () => setStatsModalId(null);
-    if (screen === 'picking') {
-      const taken = claimedCandidateIds.has(statsCandidate.id);
-      const chosen = guestCandidate?.id === statsCandidate.id;
-      return (
-        <CandidateStatsModal
-          candidate={statsCandidate}
-          actionLabel={taken ? 'Taken' : chosen ? 'Your pick ✓' : 'Choose'}
-          actionDisabled={taken || chosen}
-          onAction={() => { AudioManager.play('confirm'); setGuestCandidate(statsCandidate); close(); }}
-          onClose={close}
-          subtext={taken ? 'Another player has already claimed this candidate.' : undefined}
-        />
-      );
-    }
-    const chosen = myCandidate?.id === statsCandidate.id;
-    return (
-      <CandidateStatsModal
-        candidate={statsCandidate}
-        actionLabel={chosen ? 'Your pick ✓' : 'Choose'}
-        actionDisabled={chosen}
-        onAction={() => { AudioManager.play('confirm'); setMyCandidate(statsCandidate); close(); }}
-        onClose={close}
-      />
-    );
+  /** Copy or share the room code. Falls back to the clipboard where sharing is missing. */
+  async function shareCode(code: string) {
+    AudioManager.play('click');
+    const text = `Join my Elector campaign. Room code ${code}`;
+    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
+    try {
+      if (typeof nav.share === 'function') await nav.share({ title: 'Elector', text });
+      else { await navigator.clipboard.writeText(code); notifyInfo('Code copied'); }
+    } catch { /* the player closed the sheet */ }
   }
+
+  const pickGrid = (value: CandidateDef | null, onPick: (c: CandidateDef) => void) => (
+    <div className="mp-roster">
+      {availableCandidates.map((c) => {
+        const taken = screen === 'picking' && claimedCandidateIds.has(c.id);
+        return (
+          <button key={c.id} type="button" disabled={taken} aria-pressed={value?.id === c.id} style={{ ['--ink' as string]: inkOf(c.color) }} onClick={() => { AudioManager.play('click'); onPick(c); }}>
+            <Portrait src={c.portraitUrl} initials={c.portrait} name="" /><span>{taken ? 'Taken' : c.name.split(' ').slice(-1)[0]}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  const picked = (c: CandidateDef | null) => c ? (
+    <div className="su-move"><Emblem id={c.id} /><span><strong>{c.name}</strong><small>{ABILITIES[c.id].name}. {ARCHETYPES[ABILITIES[c.id].archetype].effect}</small></span></div>
+  ) : <p className="st-note">Pick your candidate. Mastery levels are switched off online, so everyone is even.</p>;
+  const problem = errorMsg && <p className="mp-error" role="alert">{errorMsg}</p>;
+  const seatList = (hostId: string, editable: boolean) => (
+    <ul className="mp-seats">
+      {waitingPlayers.map((p) => {
+        const c = CANDIDATE_MAP[p.candidateId];
+        return (
+          <li key={p.id} style={{ ['--ink' as string]: c ? inkOf(c.color) : undefined }}>
+            <Portrait src={c?.portraitUrl ?? ''} initials={p.name.slice(0, 2).toUpperCase()} name="" />
+            <span>{p.isBot ? `${LEVEL[p.botDifficulty ?? 'medium']} computer` : p.name}<small>{c?.name ?? p.candidateId}{p.id === hostId ? ', host' : ''}</small></span>
+            {p.isBot && editable && <button type="button" className="btn" disabled={loading} onClick={() => removeBotSeat(p.id)} aria-label={`Remove ${c?.name ?? 'computer'}`}>Remove</button>}
+          </li>
+        );
+      })}
+      {Array.from({ length: Math.max(0, playerCount - waitingPlayers.length) }, (_, i) => (
+        <li key={`open-${i}`} className="is-open"><span>Open seat</span>{editable && i === 0 && <button type="button" className="btn" disabled={loading} onClick={addBotSeat}>Add computer</button>}</li>
+      ))}
+    </ul>
+  );
 
   // ─────────────────────────────────────────────────────────────────────────
   // RENDER
@@ -523,438 +492,111 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
   // Gate: online play requires a signed-in account with a claimed username.
   if (guest || !displayName) {
     return (
-      <div className="setup native-screen mp-screen mp-screen--gate">
-        <div className="setup__header">
-          <h1 className="setup__title">Play Online</h1>
+      <Screen title="Play online" onBack={onBack}>
+        <div className="gate">
+          <p>{guest ? 'Sign in to host or join online games. It also keeps your Funds, candidates and record on every device.' : 'Choose your permanent username to play online.'}</p>
+          <button type="button" className="btn btn--main" onClick={onOpenAccount}>{guest ? 'Sign in' : 'Choose username'}</button>
         </div>
-        <div className="mp-wait">
-          <p className="mp-wait__hint">
-            {guest
-              ? 'Sign in to host or join online games. Your account also keeps your Campaign Funds, unlocks, and record synced across devices.'
-              : 'Choose your permanent username to play online.'}
-          </p>
-          <button type="button" className="setup__start" style={{ marginTop: '1rem' }} onClick={onOpenAccount}>
-            {guest ? 'Sign In' : 'Choose Username'}
-          </button>
-          <button type="button" className="mp-back" onClick={onBack}>← Back</button>
-        </div>
-      </div>
+      </Screen>
     );
   }
 
   if (screen === 'main') {
     return (
-      <div className="setup native-screen mp-screen mp-screen--main">
-        <div className="setup__header">
-          <h1 className="setup__title">Play Online</h1>
+      <Screen title="Play online" onBack={onBack}>
+        <div className="fr">
+          <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); setScreen('creating'); }}><Poster candidateId="lincoln" ribbon="Host" /><strong>Host a game</strong><span>Get a code to share, or open it to anyone.</span></button>
+          <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); setScreen('joining'); }}><Poster candidateId="harris" ribbon="Join" /><strong>Join a game</strong><span>Enter a code or find an open game.</span></button>
         </div>
-        <div className="mp-choice">
-          <button type="button" className="setup__start" onClick={() => setScreen('creating')}>
-            Host a Game
-          </button>
-          <button
-            type="button"
-            className="setup__start"
-            style={{ opacity: 0.85 }}
-            onClick={() => setScreen('joining')}
-          >
-            Join a Game
-          </button>
-        </div>
-        <div className="setup__foot"><button type="button" className="mp-back" onClick={onBack}>← Back</button></div>
-      </div>
+      </Screen>
     );
   }
 
   if (screen === 'creating') {
     return (
-      <div className="setup native-screen mp-screen mp-screen--creating">
-        <div className="setup__header">
-          <h1 className="setup__title">Host a Game</h1>
-          <div className="mp-host-controls">
-            <div className="setup__count">
-              <span>Players</span>
-              {[2, 3, 4].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  className={`setup__count-btn${playerCount === n ? ' is-active' : ''}`}
-                  onClick={() => { AudioManager.play('click'); setPlayerCount(n); }}
-                >
-                  {n}
-                </button>
-              ))}
+      <Screen title="Host a game" onBack={() => setScreen('main')}>
+        <div className="mp-pick">
+          {pickGrid(myCandidate, setMyCandidate)}
+          <aside className="mp-side">
+            <div className="su-scroll">
+              {picked(myCandidate)}
+              <Pick label="Players" value={playerCount} options={[2, 3, 4].map((n) => ({ value: n, label: String(n) }))} onPick={setPlayerCount} />
+              <Pick label="Length" value={mode} options={[{ value: 'quick', label: 'Quick' }, { value: 'standard', label: 'Full' }]} onPick={setMode} />
+              <Pick label="Turn timer" value={turnTimeLimit} options={TIME_OPTIONS} onPick={setTurnTimeLimit} />
+              {crazyAvailable && <Pick label="Two wild rules" value={crazyMode ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onPick={(v) => setCrazyMode(v === 'on')} />}
+              {problem}
             </div>
-            <div className="setup__count setup__timelimit">
-              <span>Turn Time</span>
-              {TIME_OPTIONS.map((o) => (
-                <button
-                  key={o.label}
-                  type="button"
-                  className={`setup__count-btn${turnTimeLimit === o.value ? ' is-active' : ''}`}
-                  onClick={() => { AudioManager.play('click'); setTurnTimeLimit(o.value); }}
-                >
-                  {o.label}
-                </button>
-              ))}
+            <div className="mp-acts">
+              <button type="button" className="btn btn--main" disabled={!myCandidate || loading} onClick={() => createRoom(false)}>{loading ? 'Creating…' : 'Get a code'}</button>
+              <button type="button" className="btn" disabled={!myCandidate || loading} onClick={() => createRoom(true)}>Open to anyone</button>
             </div>
-            {crazyAvailable && (
-              <button
-                type="button"
-                className={`crazy-toggle${crazyMode ? ' is-on' : ''}`}
-                onClick={() => { AudioManager.play('click'); setCrazyMode((v) => !v); }}
-                aria-pressed={crazyMode}
-              >
-                <span className="crazy-toggle__icon" aria-hidden><DiceIcon size={18} /></span>
-                <span className="crazy-toggle__label">Crazy Mode</span>
-                <span className="crazy-toggle__sub">{crazyMode ? '2 wild modifiers ON' : '2 wild modifiers'}</span>
-              </button>
-            )}
-          </div>
+          </aside>
         </div>
-
-        <div className="cand-select-body">
-          <p className="shop__sub cand-select-body__hint">Tap a candidate to review their bonuses, then choose.</p>
-          <div className="shop__grid shop-rail">
-            {availableCandidates.map((c) => {
-              const chosen = myCandidate?.id === c.id;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`shop-card${chosen ? ' is-owned' : ''}`}
-                  style={{ ['--p-color' as string]: playerColorHex(c.color) }}
-                  onClick={() => { AudioManager.play('click'); setStatsModalId(c.id); }}
-                >
-                  <div className="shop-card__top">
-                    <Portrait className="shop-card__portrait" src={c.portraitUrl} initials={c.portrait} name={c.name} />
-                    <div>
-                      <span className="shop-card__name">{c.name}</span>
-                      <span className="shop-card__tag">{c.tagline}</span>
-                    </div>
-                  </div>
-                  <div className="shop-card__foot">
-                    {chosen && <div className="shop-card__owned">Your pick ✓</div>}
-                    <span className="shop-card__stats-hint">View stats ›</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <p className="mp-hint">Playing as <strong>@{displayName}</strong></p>
-
-        {errorMsg && <p className="mp-error">{errorMsg}</p>}
-
-        <div className="setup__foot">
-          <button
-            type="button"
-            className="setup__start"
-            disabled={!myCandidate || loading}
-            onClick={() => createRoom(false)}
-          >
-            {loading ? 'Creating…' : 'Create Private Game'}
-          </button>
-          <button
-            type="button"
-            className="setup__start"
-            style={{ opacity: 0.8, marginTop: '0.5rem' }}
-            disabled={!myCandidate || loading}
-            onClick={() => createRoom(true)}
-          >
-            Create Public Game
-          </button>
-          <button type="button" className="mp-back" onClick={() => setScreen('main')}>← Back</button>
-        </div>
-        {renderStatsModal()}
-      </div>
+      </Screen>
     );
   }
 
-  if (screen === 'waiting-host' && lobby) {
-    const hostId   = (lobby.game_state as WaitingLobbyState)?.hostPlayerId ?? '';
-    const canStart = waitingPlayers.length >= playerCount;
-    const canAddBot = waitingPlayers.length < playerCount;
-    const botSeats = waitingPlayers.filter((p) => p.isBot);
-
+  if ((screen === 'waiting-host' || screen === 'waiting-guest') && lobby) {
+    const host = screen === 'waiting-host';
+    const hostId = (lobby.game_state as WaitingLobbyState)?.hostPlayerId ?? '';
+    const missing = playerCount - waitingPlayers.length;
     return (
-      <div className="setup native-screen mp-screen mp-screen--waiting mp-screen--waiting-host">
-        <div className="setup__header">
-          <h1 className="setup__title">Waiting for players to join…</h1>
-        </div>
-        <div className="mp-wait">
-          <div className="mp-wait__code-label">Your room code</div>
-          <div className="mp-wait__code">{lobby.room_code}</div>
-          <p className="mp-wait__hint">Share this code with friends — they each join on their own device.</p>
-          <WaitingRoomPlayerList hostId={hostId} waitingPlayers={waitingPlayers} playerCount={playerCount} />
-          <div className="mp-bot-panel">
-            <div className="mp-bot-panel__head">
-              <span>Computer Seats</span>
-              <strong>{botSeats.length}/{Math.max(0, playerCount - 1)}</strong>
+      <Screen title={missing > 0 ? 'Waiting for players' : host ? 'Everyone is here' : 'Waiting for the host'} onBack={onBack}>
+        <div className="mp-room">
+          <div className="mp-code"><span>Room code</span><strong>{lobby.room_code}</strong><span>Each friend joins on their own device.</span><button type="button" className="btn" onClick={() => void shareCode(lobby.room_code)}>Share code</button></div>
+          <div className="mp-side">
+            <div className="su-scroll">
+              {seatList(hostId, host)}
+              {host && missing > 0 && <Pick label="Computer difficulty" value={botDifficulty} options={BOT_LEVELS} onPick={setBotDifficulty} />}
+              {problem}
             </div>
-            <div className="mp-bot-panel__controls">
-              <div className="mp-bot-difficulty" role="radiogroup" aria-label="Bot difficulty">
-                {BOT_DIFFICULTIES.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    className={`mp-bot-difficulty__btn${botDifficulty === d.id ? ' is-active' : ''}`}
-                    onClick={() => { AudioManager.play('click'); setBotDifficulty(d.id); }}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-              <button
-                type="button"
-                className="mp-bot-add"
-                disabled={!canAddBot || loading}
-                onClick={addBotSeat}
-              >
-                {canAddBot ? 'Add Computer' : 'Lobby Full'}
-              </button>
-            </div>
-            {botSeats.length > 0 && (
-              <div className="mp-bot-list">
-                {botSeats.map((b) => {
-                  const cand = CANDIDATE_MAP[b.candidateId];
-                  return (
-                    <div key={b.id} className="mp-bot-chip">
-                      <span className="mp-bot-chip__avatar">
-                        <Avatar
-                          src={cand?.portraitUrl ?? ''}
-                          initials="AI"
-                          name={cand?.name ?? b.candidateId}
-                          className="cand-token"
-                        />
-                      </span>
-                      <span className="mp-bot-chip__text">
-                        <strong>{cand?.name ?? b.candidateId}</strong>
-                        <em>{b.botDifficulty ?? 'medium'}</em>
-                      </span>
-                      <button
-                        type="button"
-                        className="mp-bot-chip__remove"
-                        aria-label={`Remove ${cand?.name ?? 'computer seat'}`}
-                        onClick={() => removeBotSeat(b.id)}
-                        disabled={loading}
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+            {host && <button type="button" className="btn btn--main" disabled={missing > 0 || loading} onClick={startGame}>{loading ? 'Starting…' : missing > 0 ? `${missing} more to start` : 'Start'}</button>}
           </div>
-          {errorMsg && <p className="mp-error">{errorMsg}</p>}
         </div>
-        <div className="setup__foot mp-wait-actions">
-          <button
-            type="button"
-            className="setup__start"
-            disabled={!canStart || loading}
-            onClick={startGame}
-          >
-            {loading
-              ? 'Starting…'
-              : canStart
-              ? 'Start the Game'
-              : `Waiting for ${playerCount - waitingPlayers.length} more player(s)…`}
-          </button>
-          <button type="button" className="mp-back" onClick={onBack}>← Leave</button>
-        </div>
-      </div>
+      </Screen>
     );
   }
 
   if (screen === 'joining') {
     return (
-      <div className="setup native-screen mp-screen mp-screen--joining">
-        <div className="setup__header">
-          <h1 className="setup__title">Join a Game</h1>
-        </div>
+      <Screen title="Join a game" onBack={() => { setErrorMsg(null); setScreen('main'); }}>
         <div className="mp-join">
-          <p className="mp-join__hint">Got a code? Enter it below</p>
-          <div className="mp-join__row">
-            <input
-              className="mp-join__input"
-              value={codeInput}
-              onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="1234"
-              maxLength={4}
-              inputMode="numeric"
-              onKeyDown={(e) => { if (e.key === 'Enter') void findRoom(); }}
-            />
-            <button
-              type="button"
-              className="setup__start"
-              disabled={codeInput.length !== 4 || loading}
-              onClick={() => void findRoom()}
-            >
-              {loading ? 'Looking…' : 'Join Game'}
-            </button>
+          <div>
+            <input className="mp-join__input" aria-label="Room code" value={codeInput} onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="0000" maxLength={4} inputMode="numeric" onKeyDown={(e) => { if (e.key === 'Enter') void findRoom(); }} />
+            <button type="button" className="btn btn--main" disabled={codeInput.length !== 4 || loading} onClick={() => void findRoom()}>{loading ? 'Looking…' : 'Find game'}</button>
+            {problem}
           </div>
-          {errorMsg && <p className="mp-error">{errorMsg}</p>}
-
-          <div className="mp-public">
-            <div className="mp-public__head">
-              <span className="mp-public__title">Open public games</span>
-              <button
-                type="button"
-                className="mp-public__refresh"
-                onClick={() => { AudioManager.play('click'); void loadPublicLobbies(); }}
-                disabled={loadingPublic}
-              >
-                {loadingPublic ? 'Refreshing…' : '↻ Refresh'}
-              </button>
-            </div>
-
-            {joinablePublicLobbies.length === 0 ? (
-              <p className="mp-join__hint">
-                {loadingPublic ? <Spinner label="Looking for games…" /> : 'No public games right now — host one or join with a code.'}
-              </p>
-            ) : (
-              <ul className="mp-public__list">
-                {joinablePublicLobbies.map((row) => {
-                  const gs = row.game_state as WaitingLobbyState | null;
-                  const here = gs?.players?.length ?? 0;
-                  const max  = gs?.playerCount ?? 0;
-                  const full = max > 0 && here >= max;
-                  return (
-                    <li key={row.id}>
-                      <button
-                        type="button"
-                        className="mp-public__row"
-                        disabled={full}
-                        onClick={() => openPublicLobby(row)}
-                      >
-                        <span className="mp-public__code">Room {row.room_code}</span>
-                        <span className="mp-public__count">{here}/{max} players</span>
-                        <span className="mp-public__cta">{full ? 'Full' : 'Join →'}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+          <div>
+            <div className="mp-join__head"><strong>Open games</strong><button type="button" className="btn" disabled={loadingPublic} onClick={() => { AudioManager.play('click'); void loadPublicLobbies(); }}>{loadingPublic ? 'Refreshing…' : 'Refresh'}</button></div>
+            {joinablePublicLobbies.length === 0
+              ? (loadingPublic ? <Spinner label="Looking for games…" /> : <p className="st-note">{publicFailed ? 'Open games could not be loaded. Check your connection, then refresh.' : 'Nobody is waiting right now. Host one and open it to anyone.'}</p>)
+              : <ul className="mp-public">{joinablePublicLobbies.map((row) => {
+                const gs = row.game_state as WaitingLobbyState | null;
+                const here = gs?.players?.length ?? 0, max = gs?.playerCount ?? 0, full = max > 0 && here >= max;
+                return <li key={row.id}><button type="button" disabled={full} onClick={() => openPublicLobby(row)}><span>Room {row.room_code}</span><span>{full ? 'Full' : `${here} of ${max} players`}</span></button></li>;
+              })}</ul>}
           </div>
-
-          <button type="button" className="mp-back" onClick={() => setScreen('main')}>← Back</button>
         </div>
-      </div>
+      </Screen>
     );
   }
 
   if (screen === 'picking' && foundLobby) {
-    const existingPlayers =
-      (foundLobby.game_state as WaitingLobbyState)?.players ?? [];
-
+    const here = (foundLobby.game_state as WaitingLobbyState)?.players ?? [];
     return (
-      <div className="setup native-screen mp-screen mp-screen--picking">
-        <div className="setup__header">
-          <h1 className="setup__title">Room {foundLobby.room_code}</h1>
+      <Screen title={`Room ${foundLobby.room_code}`} onBack={() => { setScreen('joining'); setFoundLobby(null); setGuestCandidate(null); setErrorMsg(null); }}>
+        <div className="mp-pick">
+          {pickGrid(guestCandidate, setGuestCandidate)}
+          <aside className="mp-side">
+            <div className="su-scroll">
+              {picked(guestCandidate)}
+              {here.length > 0 && <p className="st-note">Already here: {here.map((p) => `${p.isBot ? 'a computer' : p.name} as ${CANDIDATE_MAP[p.candidateId]?.name ?? p.candidateId}`).join(', ')}</p>}
+              {problem}
+            </div>
+            <button type="button" className="btn btn--main" disabled={!guestCandidate || loading} onClick={() => void joinRoom()}>{loading ? 'Joining…' : 'Join'}</button>
+          </aside>
         </div>
-        <div className="cand-select-body">
-        {existingPlayers.length > 0 && (
-          <div className="mp-existing-players" aria-label="Players already in this room">
-            <span className="mp-existing-players__label">Already here</span>
-            {existingPlayers.map((p) => {
-              const c = CANDIDATE_MAP[p.candidateId];
-              return (
-                <div key={p.id} className="mp-player-row">
-                  {c?.portraitUrl && (
-                    <img src={c.portraitUrl} className="cand-token mp-player-token" alt={c.name} loading="lazy" decoding="async" />
-                  )}
-                  <span className="mp-player-name">{p.name}</span>
-                  <span className="mp-player-cand">{c?.name ?? p.candidateId}</span>
-                  {p.isHost && <span className="mp-player-badge">Host</span>}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        <p className="shop__sub cand-select-body__hint">Tap a candidate to review their bonuses, then choose. Greyed-out candidates are already taken.</p>
-        <div className="shop__grid shop-rail">
-          {availableCandidates.map((c) => {
-            const taken  = claimedCandidateIds.has(c.id);
-            const chosen = guestCandidate?.id === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                className={`shop-card${chosen ? ' is-owned' : ''}${taken ? ' is-locked' : ''}`}
-                style={{ ['--p-color' as string]: playerColorHex(c.color) }}
-                onClick={() => { AudioManager.play('click'); setStatsModalId(c.id); }}
-              >
-                <div className="shop-card__top">
-                  <Portrait className="shop-card__portrait" src={c.portraitUrl} initials={c.portrait} name={c.name} />
-                  <div>
-                    <span className="shop-card__name">{c.name}</span>
-                    <span className="shop-card__tag">{taken ? 'Taken' : c.tagline}</span>
-                  </div>
-                </div>
-                <div className="shop-card__foot">
-                  {taken
-                    ? <span className="shop-card__price">Taken</span>
-                    : chosen ? <div className="shop-card__owned">Your pick ✓</div> : null}
-                  <span className="shop-card__stats-hint">View stats ›</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-        </div>
-
-        <p className="mp-hint">Playing as <strong>@{displayName}</strong></p>
-
-        {errorMsg && <p className="mp-error">{errorMsg}</p>}
-
-        <div className="setup__foot">
-          <button
-            type="button"
-            className="setup__start"
-            disabled={!guestCandidate || loading}
-            onClick={() => void joinRoom()}
-          >
-            {loading ? 'Joining…' : 'Join Game'}
-          </button>
-          <button
-            type="button"
-            className="mp-back"
-            onClick={() => {
-              setScreen('joining');
-              setFoundLobby(null);
-              setGuestCandidate(null);
-            }}
-          >
-            ← Use a different code
-          </button>
-        </div>
-        {renderStatsModal()}
-      </div>
-    );
-  }
-
-  if (screen === 'waiting-guest' && lobby) {
-    const hostId = (lobby.game_state as WaitingLobbyState)?.hostPlayerId ?? '';
-    return (
-      <div className="setup native-screen mp-screen mp-screen--waiting mp-screen--waiting-guest">
-        <div className="setup__header">
-          <h1 className="setup__title">Waiting for the host…</h1>
-        </div>
-        <div className="mp-wait">
-          <div className="mp-wait__code-label">Your room code</div>
-          <div className="mp-wait__code">{lobby.room_code}</div>
-          <p className="mp-wait__hint">Sit tight — the game starts when the host is ready.</p>
-          <WaitingRoomPlayerList hostId={hostId} waitingPlayers={waitingPlayers} playerCount={playerCount} />
-        </div>
-        <div className="setup__foot mp-wait-actions">
-          <button type="button" className="mp-back" onClick={onBack}>← Leave</button>
-        </div>
-      </div>
+      </Screen>
     );
   }
 

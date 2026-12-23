@@ -23,14 +23,14 @@ function ConfirmActions({ confirmLabel, cancelLabel, onConfirm, onCancel }: {
     <div className="confirm-dialog__actions">
       <button
         type="button"
-        className="btn-ghost confirm-dialog__btn"
+        className="btn confirm-dialog__btn"
         onClick={() => { AudioManager.play('quit'); requestClose(onCancel); }}
       >
         {cancelLabel}
       </button>
       <button
         type="button"
-        className="btn-cta confirm-dialog__btn"
+        className="btn btn--main confirm-dialog__btn"
         onClick={() => { AudioManager.play('confirm'); requestClose(onConfirm); }}
       >
         {confirmLabel}

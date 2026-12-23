@@ -1,34 +1,34 @@
-import './App.css';
+import './ui/theme.css';
+import { MultiplayerSync } from './hooks/useMultiplayerSync';
+import './ui/shell.css';
+import './ui/pages.css';
+import { Friends, Home } from './screens/Home';
+import { pickRivals } from './screens/rivals';
+import { Intro } from './screens/Intro';
+import { Poster } from './ui/Art';
+import { Screen } from './ui/Screen';
+import { CANDIDATE_MAP } from './game/candidates';
+import { getCareer } from './utils/career';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { VersusScreen } from './components/VersusScreen';
-import { ModifierRoll } from './components/ModifierRoll';
-import { ActiveModifierChip } from './components/ActiveModifierChip';
-import { ElectionTallyView } from './components/ElectionTallyView';
-import { claimableCount } from './game/season';
 import { Landing } from './components/Landing';
-import { BrandMark } from './components/BrandMark';
 import { UsernameClaim } from './components/UsernameClaim';
-import { HomeAudioControls } from './components/MuteButton';
 import { ScreenTransition } from './components/ScreenTransition';
 import { isNativeRuntime } from './utils/platform';
 import { useGameStore } from './game/store';
 import { useSessionRestore } from './hooks/useSessionRestore';
-import { useProfile, selectFunds, selectIsSignedIn } from './hooks/useProfile';
+import { useCampaignStart } from './hooks/useCampaignStart';
+import { canResumeCampaign } from './game/savedCampaign';
+import { useProfile, selectIsSignedIn } from './hooks/useProfile';
 import { useGameRewards } from './hooks/useGameRewards';
 import { useUpdateCheck } from './hooks/useUpdateCheck';
 import { useUpdateGate } from './utils/updateGate';
 import { UpdateRequiredScreen } from './components/UpdateGate';
 import { useAndroidBack } from './hooks/useAndroidBack';
-import { PlayIcon, MonitorIcon, GlobeIcon, CartIcon, TrophyIcon, RankingsIcon, SettingsIcon, SeasonIcon, FlameIcon, DiscordIcon, InstagramIcon } from './components/icons';
-import { isTutorialSeen, getDailyChallengeLocal } from './utils/localPrefs';
-import { openExternal, SOCIAL_DISCORD_URL, SOCIAL_INSTAGRAM_URL } from './utils/openExternal';
+import { isTutorialSeen, markTutorialSeen } from './utils/localPrefs';
 import { FirstWinSocialModal } from './components/FirstWinSocialModal';
 import { registerForPush } from './utils/pushRegistration';
 import { AudioManager } from './utils/audioManager';
 import { applyAppearancePrefs } from './utils/appearance';
-import { NextChallengeHint } from './components/ProgressPanel';
-import { HomePlayerCard } from './components/HomePlayerCard';
-import { BackButton } from './components/BackButton';
 import { DailyBonusChest } from './components/DailyBonusChest';
 import {
   identifyAccount,
@@ -36,270 +36,41 @@ import {
   setAnalyticsAccountState,
   track,
 } from './utils/analytics';
-import type { ComponentType, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
-const CandidateSelect = lazy(() => import('./components/CandidateSelect').then((m) => ({ default: m.CandidateSelect })));
+const Setup = lazy(() => import('./screens/Setup').then((m) => ({ default: m.Setup })));
+const Career = lazy(() => import('./screens/Career').then((m) => ({ default: m.Career })));
 const MultiplayerMenu = lazy(() => import('./components/MultiplayerMenu').then((m) => ({ default: m.MultiplayerMenu })));
 const GameShell = lazy(() => import('./components/GameShell').then((m) => ({ default: m.GameShell })));
-const VictoryPodium = lazy(() => import('./components/VictoryPodium').then((m) => ({ default: m.VictoryPodium })));
-const Tutorial = lazy(() => import('./components/Tutorial').then((m) => ({ default: m.Tutorial })));
+const EndFlow = lazy(() => import('./screens/EndFlow').then((m) => ({ default: m.EndFlow })));
 const AuthGate = lazy(() => import('./components/AuthGate').then((m) => ({ default: m.AuthGate })));
 const Shop = lazy(() => import('./components/Shop').then((m) => ({ default: m.Shop })));
 const SeasonPass = lazy(() => import('./components/SeasonPass').then((m) => ({ default: m.SeasonPass })));
-const BotSetup = lazy(() => import('./components/BotSetup').then((m) => ({ default: m.BotSetup })));
-const DailyChallenge = lazy(() => import('./components/DailyChallenge').then((m) => ({ default: m.DailyChallenge })));
 const Leaderboard = lazy(() => import('./components/Leaderboard').then((m) => ({ default: m.Leaderboard })));
 const Settings = lazy(() => import('./components/Settings').then((m) => ({ default: m.Settings })));
 
-type AppMode = 'mode-select' | 'play' | 'single' | 'online' | 'tutorial' | 'shop' | 'bot' | 'daily' | 'leaderboard' | 'season';
-type TutorialSource = 'menu' | 'onboarding';
+type AppMode = 'mode-select' | 'friends' | 'single' | 'online' | 'shop' | 'bot' | 'daily' | 'candidates' | 'career' | 'leaderboard' | 'season';
 type ShopSource = 'menu' | 'locked_candidate' | 'account';
 
-interface ModeDef {
-  mode: AppMode;
-  label: string;
-  Icon: ComponentType<{ size?: number }>;
-  chip: 'orange' | 'blue';
-  primary?: boolean;
-  /** Small overlay pill (e.g. the Daily streak/"New" hook). */
-  badge?: string;
-}
-
-/** The Daily tile's live badge: the active streak, or "New" until first played. */
-function dailyBadge(): ReactNode | undefined {
-  const d = getDailyChallengeLocal();
-  if (d.streak > 0) return <><FlameIcon size={12} /> {d.streak}</>;
-  return d.lastPlayedDate == null ? 'New' : undefined;
-}
-
-/** The compact hub tiles beside the hero CTA (Play lives in the hero). */
-const HUB_TILES: ModeDef[] = [
-  { mode: 'season',      label: 'Season', Icon: SeasonIcon,   chip: 'orange' },
-  { mode: 'leaderboard', label: 'Ranks',  Icon: RankingsIcon, chip: 'blue' },
-  { mode: 'shop',        label: 'Store',  Icon: CartIcon,     chip: 'blue' },
-];
-
-const PLAY_MODES: ModeDef[] = [
-  { mode: 'bot',    label: 'Solo Campaign',   Icon: PlayIcon,    chip: 'orange', primary: true },
-  { mode: 'daily',  label: 'Daily Race',      Icon: TrophyIcon,  chip: 'orange' },
-  { mode: 'single', label: 'Local Pass & Play', Icon: MonitorIcon, chip: 'blue' },
-  { mode: 'online', label: 'Online',          Icon: GlobeIcon,   chip: 'orange' },
-];
-
-function appModeToShopSource(mode: AppMode): ShopSource {
-  return mode === 'single' ? 'locked_candidate' : 'menu';
-}
-
-function ModeSelect({ onSelect, onTutorial, onAccount, onSettings, onOpeningCampaign }: {
-  onSelect: (mode: AppMode) => void;
-  onTutorial: () => void;
-  onAccount: () => void;
-  onSettings: () => void;
-  onOpeningCampaign: () => void;
-}) {
-  const funds = useProfile(selectFunds);
-  const signedIn = useProfile(selectIsSignedIn);
-  const gamesFinished = useProfile((s) => s.profile.achievementCounters.gamesFinished);
-  const season = useProfile((s) => s.season);
-  const seasonClaimable = season ? claimableCount(season) : 0;
-  // A persisted in-progress game is offered as an explicit Resume on Home, rather
-  // than auto-reopening the board on launch (see the viewingGame gate in App).
-  const phase = useGameStore((s) => s.phase);
-  const resumeGame = useGameStore((s) => s.resumeGame);
-  const hasResumableGame = phase === 'PLANNING' || phase === 'RESOLUTION' || phase === 'ELECTION';
-
-  // One hero action per visit: resume a live game > a new player's first
-  // campaign > start playing. Everything else is a subordinate tile.
-  const hero = hasResumableGame
-    ? { label: 'Resume Campaign', onPress: () => { AudioManager.play('confirm'); resumeGame(); } }
-    : signedIn && gamesFinished === 0
-      ? { label: 'Opening Campaign', onPress: () => { AudioManager.play('confirm'); onOpeningCampaign(); } }
-      : { label: 'Play', onPress: () => { AudioManager.play('click'); onSelect('play'); } };
-
-  const daily = getDailyChallengeLocal();
-
-  return (
-    <div className="home">
-      <button
-        type="button"
-        className="home-settings"
-        onClick={() => { AudioManager.play('click'); onSettings(); }}
-        aria-label="Settings"
-        title="Settings"
-      >
-        <SettingsIcon size={20} />
-      </button>
-      <button
-        type="button"
-        className="home__coin gold-pill"
-        onClick={() => {
-          AudioManager.play('click');
-          if (signedIn) onSelect('shop');
-          else onAccount();
-        }}
-        title={signedIn ? 'Campaign Funds — open the Store' : 'Sign in to your account'}
-        aria-label={signedIn ? `${funds.toLocaleString()} Campaign Funds — open the Store` : 'Sign in to your account'}
-      >
-        {signedIn ? (
-          <>
-            <span className="gold-pill__coin" aria-hidden />
-            <span className="home__coin-count">{funds.toLocaleString()}</span>
-            <span className="home__coin-plus" aria-hidden>+</span>
-          </>
-        ) : (
-          'Sign In'
-        )}
-      </button>
-
-      <div className="home__identity">
-        <div className="home__crest">
-          <BrandMark />
-        </div>
-        <HomePlayerCard onOpen={onAccount} />
-      </div>
-
-      <div className="home__actions">
-        <button type="button" className="home__hero btn-cta btn-cta--lg btn-cta--chevron" onClick={hero.onPress}>
-          {hero.label}
-        </button>
-        <div className="home__tiles">
-          {HUB_TILES.map(({ mode, label, Icon, chip }) => {
-            let b: ReactNode;
-            if (mode === 'season' && signedIn && seasonClaimable > 0) b = `${seasonClaimable}`;
-            else if (mode === 'season' && signedIn && season?.season && !season.progress.premium) b = 'New';
-            return (
-              <button
-                key={mode}
-                type="button"
-                className="menu-tile pressable"
-                onClick={() => { AudioManager.play('click'); onSelect(mode); }}
-              >
-                <span className={`menu-tile__chip menu-btn__chip menu-btn__chip--${chip}`}><Icon size={22} /></span>
-                <span className="menu-tile__label">{label}</span>
-                {b && <span className="menu-btn__badge menu-tile__badge">{b}</span>}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className="home__events">
-        <button
-          type="button"
-          className="event-card event-card--daily pressable"
-          onClick={() => { AudioManager.play('click'); onSelect('daily'); }}
-        >
-          <span className="event-card__icon" aria-hidden><FlameIcon size={18} /></span>
-          <span className="event-card__text">
-            <span className="event-card__title">Daily Race</span>
-            <span className="event-card__sub">Same map, one shot — beat today's field</span>
-          </span>
-          {daily.streak > 0 ? (
-            <span className="event-card__badge"><FlameIcon size={11} /> {daily.streak}</span>
-          ) : daily.lastPlayedDate == null ? (
-            <span className="event-card__badge">New</span>
-          ) : null}
-        </button>
-        {hasResumableGame && (
-          <button
-            type="button"
-            className="event-card event-card--ghost pressable"
-            onClick={() => { AudioManager.play('click'); onSelect('play'); }}
-          >
-            <span className="event-card__icon" aria-hidden><PlayIcon size={18} /></span>
-            <span className="event-card__text">
-              <span className="event-card__title">New Game</span>
-              <span className="event-card__sub">Start a fresh campaign</span>
-            </span>
-          </button>
-        )}
-        {signedIn && <NextChallengeHint />}
-        <button type="button" className="home__link" onClick={onTutorial}>
-          Campaign Guide
-        </button>
-        <div className="home__socials">
-          <button
-            type="button"
-            className="home__social"
-            aria-label="Join our Discord"
-            title="Join our Discord"
-            onClick={() => { AudioManager.play('click'); void openExternal(SOCIAL_DISCORD_URL); }}
-          >
-            <DiscordIcon size={18} />
-          </button>
-          <button
-            type="button"
-            className="home__social"
-            aria-label="Follow us on Instagram"
-            title="Follow us on Instagram"
-            onClick={() => { AudioManager.play('click'); void openExternal(SOCIAL_INSTAGRAM_URL); }}
-          >
-            <InstagramIcon size={18} />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PlayModeSelect({ onSelect, onBack }: {
-  onSelect: (mode: AppMode) => void;
-  onBack: () => void;
-}) {
-  const signedIn = useProfile(selectIsSignedIn);
-  const native = isNativeRuntime();
-
-  return (
-    <div className="setup native-screen play-mode">
-      <div className="setup__header play-mode__header">
-        <h1 className="setup__title">Play</h1>
-        <p className="setup__sub">Choose your campaign mode.</p>
-      </div>
-
-      <div className="play-mode__modes">
-        {PLAY_MODES.map(({ mode, label, Icon, chip, primary }) => {
-          const b = native && signedIn && mode === 'daily' ? undefined : (mode === 'daily' ? dailyBadge() : undefined);
-          return (
-            <button
-              key={mode}
-              type="button"
-              className={`menu-btn${primary ? ' menu-btn--primary' : ''}`}
-              onClick={() => { AudioManager.play('click'); onSelect(mode); }}
-            >
-              <span className={`menu-btn__chip menu-btn__chip--${chip}`}><Icon size={24} /></span>
-              <span className="menu-btn__label">{label}</span>
-              {b && <span className="menu-btn__badge">{b}</span>}
-            </button>
-          );
-        })}
-      </div>
-
-      <BackButton onClick={onBack} silent />
-    </div>
-  );
-}
+const Splash = () => <div className="splash"><strong>Elector</strong><span>Win the Electoral College</span></div>;
 
 /** Sign-in wall for account-only features (the shop). */
 function GuestGate({ title, message, onBack, onSignIn }: {
   title: string; message: string; onBack: () => void; onSignIn: () => void;
 }) {
   return (
-    <div className="setup">
-      <div className="setup__header"><h1 className="setup__title">{title}</h1></div>
-      <div className="mp-wait">
-        <p className="mp-wait__hint">{message}</p>
-        <button type="button" className="setup__start guest-gate__signin" onClick={onSignIn}>
-          Sign In
-        </button>
-        <BackButton onClick={onBack} silent />
-      </div>
-    </div>
+    <Screen title={title} onBack={onBack}>
+      <div className="gate"><p>{message}</p><button type="button" className="btn btn--main" onClick={onSignIn}>Sign in</button></div>
+    </Screen>
   );
 }
 
 // Server-dependent surfaces that a below-minimum build must not use. Offline solo
 // (single/bot/daily), pass-and-play, tutorial, and the account modal (which owns
 // sign-in + account deletion) stay reachable — see UpdateGate for the wall logic.
+/** Where Back goes, when it is not Home. */
+const PARENT: Partial<Record<AppMode, AppMode>> = { single: 'friends', online: 'friends', season: 'career', leaderboard: 'career' };
+
 const UPDATE_GATED_MODES = new Set<AppMode>(['online', 'shop', 'leaderboard', 'season']);
 
 function App() {
@@ -308,7 +79,6 @@ function App() {
   useUpdateCheck();
   const phase = useGameStore((s) => s.phase);
   const versusPending = useGameStore((s) => s.versusPending);
-  const modifierRevealPending = useGameStore((s) => s.modifierRevealPending);
   const viewingGame = useGameStore((s) => s.viewingGame);
   const initProfile = useProfile((s) => s.init);
   const ready = useProfile((s) => s.ready);
@@ -321,6 +91,7 @@ function App() {
   const updateRequired = useUpdateGate((s) => s.status === 'required');
   const updateConfig = useUpdateGate((s) => s.config);
   const startOpeningCampaign = useGameStore((s) => s.startOpeningCampaign);
+  const startGame = useGameStore((s) => s.startGame);
   const [showAccount, setShowAccount] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [dailyBonus, setDailyBonus] = useState(0);
@@ -330,9 +101,9 @@ function App() {
   // can choose to continue as a guest for the rest of this session.
   const [guestContinued, setGuestContinued] = useState(false);
   const [appMode, setAppMode] = useState<AppMode>('mode-select');
-  const [tutorialSource, setTutorialSource] = useState<TutorialSource>('menu');
   const [shopSource, setShopSource] = useState<ShopSource>('menu');
   const appOpenTracked = useRef(false);
+  const { requestStart, confirmation: replaceConfirmation } = useCampaignStart();
 
   useEffect(() => { void initProfile(); }, [initProfile]);
 
@@ -411,9 +182,11 @@ function App() {
   }, []);
 
   function selectMode(mode: AppMode) {
-    if (mode === 'shop') setShopSource(appModeToShopSource(appMode));
+    if (mode === 'shop') setShopSource('menu');
     if (mode === 'daily') track('daily_challenge_opened', { entry_surface: 'menu' });
-    setAppMode(mode);
+    // Online lobby setup also writes game state, so guard it before entering.
+    if (mode === 'online') requestStart(() => setAppMode(mode));
+    else setAppMode(mode);
   }
 
   // Android hardware/gesture back mirrors the on-screen ← buttons. Modals
@@ -434,11 +207,7 @@ function App() {
       ? () => { minimizeGame(); setAppMode('mode-select'); }
       : () => {};
   } else if (ready && (signedIn || guestContinued)) {
-    if (appMode === 'tutorial') {
-      backAction = tutorialSource === 'menu' ? () => setAppMode('mode-select') : null;
-    } else if (appMode !== 'mode-select') {
-      backAction = () => setAppMode('mode-select');
-    }
+    if (appMode !== 'mode-select') backAction = () => setAppMode(PARENT[appMode] ?? 'mode-select');
   }
   useAndroidBack(backAction);
 
@@ -447,25 +216,19 @@ function App() {
     setShowAccount(true);
   }
 
-  function startPracticeGame() {
-    setGuestContinued(true);
-    setAppMode('bot');
-    startOpeningCampaign();
-  }
-
+  /** A brand-new player goes straight onto the map; the first campaign teaches itself. */
   function continueAsGuest() {
     setGuestContinued(true);
-    if (!isTutorialSeen()) {
-      setTutorialSource('onboarding');
-      setAppMode('tutorial');
-      return;
-    }
-    startPracticeGame();
+    setAppMode('mode-select');
+    if (!canResumeCampaign(phase) && getCareer().played === 0 && !isTutorialSeen()) { markTutorialSeen(); startOpeningCampaign(); }
   }
 
-  function openTutorial() {
-    setTutorialSource('menu');
-    setAppMode('tutorial');
+  /** One tap from Home to the board, with whatever was played last. */
+  function quickStart() {
+    const { setup } = getCareer();
+    const me = CANDIDATE_MAP[setup.candidateId] ?? CANDIDATE_MAP.tooley;
+    const rivals = pickRivals(me.id, setup.opponents);
+    startGame([me, ...rivals], setup.timer, Object.fromEntries(rivals.map((r) => [r.id, setup.difficulty])), { mode: setup.mode });
   }
 
   // ── Decide which top-level screen to show ────────────────────────────────────
@@ -492,54 +255,46 @@ function App() {
   // route to the correct view regardless of appMode. `viewingGame` is never
   // persisted, so on a cold boot a saved in-progress game does NOT auto-open — the
   // player lands on Home and resumes explicitly (see ModeSelect's Resume CTA).
-  if (viewingGame && phase === 'ELECTION_TALLY') {
-    screen = <ElectionTallyView />;
-    screenKey = 'tally';
-  } else if (viewingGame && phase === 'GAME_OVER') {
-    screen = <VictoryPodium />;
-    screenKey = 'gameover';
+  if (viewingGame && (phase === 'ELECTION' || phase === 'ELECTION_TALLY' || phase === 'GAME_OVER')) {
+    screen = <EndFlow />;
+    screenKey = 'end';
   } else if (viewingGame && phase !== 'SETUP' && phase !== 'MENU') {
-    // Start-of-game intros, in order: matchup → modifier roll → board.
     if (versusPending) {
-      screen = <VersusScreen />;
+      screen = <Intro />;
       screenKey = 'versus';
-    } else if (modifierRevealPending) {
-      screen = <ModifierRoll />;
-      screenKey = 'modroll';
     } else {
-      screen = <GameShell />;
+      screen = <GameShell
+        onHome={() => { minimizeGame(); setAppMode('mode-select'); }}
+        onNewGame={() => setAppMode('bot')}
+      />;
       screenKey = 'game';
     }
   } else if (!ready) {
     // Wait for the auth/profile check before deciding, so a signed-in user never
     // flashes the landing page on load.
-    screen = <div className="landing landing--splash"><BrandMark /></div>;
+    screen = <Splash />;
     screenKey = 'splash';
   } else if (!signedIn && !guestContinued) {
     // Signed-out front door — shown on every fresh load until "Continue as Guest".
     screen = (
       <Landing
         onContinueAsGuest={continueAsGuest}
-        primaryLabel={isTutorialSeen() ? 'Start Solo' : 'Learn & Start'}
+        primaryLabel={canResumeCampaign(phase) ? 'Continue' : 'Play'}
       />
     );
     screenKey = 'landing';
   } else if (signedIn && !displayName && !accountChecked) {
     // Signed in but the account fetch hasn't settled yet — hold the branded splash
     // rather than flashing the username prompt at a user who already has a name.
-    screen = <div className="landing landing--splash"><BrandMark /></div>;
+    screen = <Splash />;
     screenKey = 'splash';
   } else if (signedIn && !displayName) {
     // One-time, mandatory username claim — only once we KNOW there's no username
     // (accountChecked is true here), so this never flashes for existing accounts.
     screen = (
-      <div className="landing">
-        <HomeAudioControls />
-        <BrandMark />
-        <div className="landing__card">
-          <h2 className="landing__title">Choose your username</h2>
-          <UsernameClaim />
-        </div>
+      <div className="hm hm--front">
+        <Poster candidateId="washington" ribbon="Elector" className="hm-poster" eager />
+        <section className="hm-play hm-name"><h1>Choose your username</h1><UsernameClaim /></section>
       </div>
     );
     screenKey = 'username';
@@ -556,21 +311,6 @@ function App() {
       />
     );
     screenKey = 'update-required';
-  } else if (appMode === 'tutorial') {
-    screen = (
-      <Tutorial
-        source={tutorialSource}
-        onFinish={() => {
-          if (tutorialSource === 'onboarding') startPracticeGame();
-          else setAppMode('bot');
-        }}
-        onSkip={() => {
-          if (tutorialSource === 'onboarding') startPracticeGame();
-          else setAppMode('mode-select');
-        }}
-      />
-    );
-    screenKey = 'tutorial';
   } else if (appMode === 'shop') {
     // Browsable signed-out so the store (and its in-app purchases) is discoverable
     // from a clean install — Shop handles guest state itself and prompts sign-in
@@ -584,74 +324,55 @@ function App() {
       />
     );
     screenKey = 'shop';
-  } else if (appMode === 'play') {
-    screen = (
-      <PlayModeSelect
-        onSelect={selectMode}
-        onBack={() => setAppMode('mode-select')}
-      />
-    );
-    screenKey = 'play';
-  } else if (appMode === 'bot') {
-    screen = <BotSetup onBack={() => setAppMode('mode-select')} />;
-    screenKey = 'bot';
-  } else if (appMode === 'daily') {
-    screen = <DailyChallenge onBack={() => setAppMode('mode-select')} />;
-    screenKey = 'daily';
+  } else if (appMode === 'friends') {
+    screen = <Friends onOnline={() => selectMode('online')} onLocal={() => selectMode('single')} onBack={() => setAppMode('mode-select')} />;
+    screenKey = 'friends';
+  } else if (appMode === 'bot' || appMode === 'single' || appMode === 'daily' || appMode === 'candidates') {
+    screen = <Setup key={appMode} kind={({ bot: 'solo', single: 'local', daily: 'daily', candidates: 'browse' } as const)[appMode]} onBack={() => setAppMode(PARENT[appMode] ?? 'mode-select')} onShop={() => { setShopSource('locked_candidate'); setAppMode('shop'); }} />;
+    screenKey = appMode;
+  } else if (appMode === 'career') {
+    screen = <Career onBack={() => setAppMode('mode-select')} onSeason={() => selectMode('season')} onRanks={() => selectMode('leaderboard')} />;
+    screenKey = 'career';
   } else if (appMode === 'online') {
     screen = (
       <MultiplayerMenu
-        onBack={() => setAppMode('mode-select')}
+        onBack={() => setAppMode('friends')}
         onOpenAccount={() => openAccount('online_gate')}
       />
     );
     screenKey = 'online';
-  } else if (appMode === 'single') {
-    screen = (
-      <CandidateSelect
-        onBack={() => setAppMode('mode-select')}
-        onOpenShop={() => {
-          setShopSource('locked_candidate');
-          setAppMode('shop');
-        }}
-      />
-    );
-    screenKey = 'single';
   } else if (appMode === 'leaderboard') {
     screen = signedIn ? (
-      <Leaderboard onBack={() => setAppMode('mode-select')} />
+      <Leaderboard onBack={() => setAppMode('career')} />
     ) : (
       <GuestGate
-        title="Ranks"
+        title="World ranks"
         message="Sign in to see where you rank against players worldwide."
-        onBack={() => setAppMode('mode-select')}
+        onBack={() => setAppMode('career')}
         onSignIn={() => openAccount('other')}
       />
     );
     screenKey = 'leaderboard';
   } else if (appMode === 'season') {
     screen = signedIn ? (
-      <SeasonPass onBack={() => setAppMode('mode-select')} />
+      <SeasonPass onBack={() => setAppMode('career')} />
     ) : (
       <GuestGate
         title="Season"
         message="Sign in to earn Season XP, claim rewards, and unlock the Campaign Trail."
-        onBack={() => setAppMode('mode-select')}
+        onBack={() => setAppMode('career')}
         onSignIn={() => openAccount('other')}
       />
     );
     screenKey = 'season';
   } else {
     screen = (
-      <ModeSelect
-        onSelect={selectMode}
-        onTutorial={openTutorial}
+      <Home
+        go={selectMode}
+        onQuick={() => requestStart(quickStart)}
+        onFirst={() => requestStart(() => { setGuestContinued(true); markTutorialSeen(); startOpeningCampaign(); })}
         onAccount={() => openAccount('account_button')}
         onSettings={() => setShowSettings(true)}
-        onOpeningCampaign={() => {
-          setGuestContinued(true);
-          startOpeningCampaign();
-        }}
       />
     );
     screenKey = 'menu';
@@ -659,14 +380,15 @@ function App() {
 
   return (
     <>
+      {viewingGame && multiplayerMode === 'online' && <MultiplayerSync />}
       <ScreenTransition screenKey={screenKey}>
-        <Suspense fallback={<div className="landing landing--splash"><BrandMark /></div>}>
+        <Suspense fallback={<Splash />}>
           {screen}
         </Suspense>
       </ScreenTransition>
-      <ActiveModifierChip />
       <Suspense fallback={null}>{account}</Suspense>
       <Suspense fallback={null}>{settings}</Suspense>
+      {replaceConfirmation}
       {dailyBonus > 0 && screenKey === 'menu' && (
         <DailyBonusChest amount={dailyBonus} onClose={() => setDailyBonus(0)} />
       )}

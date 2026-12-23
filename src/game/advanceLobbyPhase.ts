@@ -19,7 +19,8 @@
  * turnTimeLimitSec) rather than trusting a client-supplied deadline.
  */
 
-import { rollElection, tallyElectoralVotes, resolveElection as engineResolveElection } from './engine';
+import { rollElection, resolveElection as engineResolveElection } from './engine';
+import { electionPreview } from './campaign';
 import type { LobbyGameState } from './types';
 
 export type PhaseAction = 'confirmResolution' | 'resolveElection' | 'completeTally';
@@ -74,7 +75,7 @@ export function advanceLobbyPhase(
   switch (action) {
     case 'confirmResolution': {
       if (remote.electionScheduled) {
-        const result = tallyElectoralVotes(remote);
+        const result = electionPreview(remote);
         return { ...remote, electionResult: result, phase: 'ELECTION', electionScheduled: false };
       }
       return toPlanning(remote, remote.turn + 1, nowMs, rng);
@@ -85,7 +86,7 @@ export function advanceLobbyPhase(
       const outcome = engineResolveElection(remote);
 
       if (outcome.type === 'winner') {
-        return { ...remote, phase: 'ELECTION_TALLY', electionTallyProgress: 0 };
+        return { ...remote, electionResult: outcome.result, phase: 'ELECTION_TALLY', electionTallyProgress: 0 };
       }
 
       if (outcome.type === 'hung') {

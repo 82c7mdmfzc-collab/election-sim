@@ -1,4 +1,6 @@
 export type PlayerId = string;
+import type { Ruleset } from './rules.ts';
+
 export type StateId = string;
 export type StateGroupId = string;
 export type NationalGroupId = string;
@@ -102,6 +104,23 @@ export interface GameState {
   modifiers?: GameModifiers;
   /** Ids of the modifiers rolled at game start (drives the reveal + HUD chip). */
   activeModifierIds?: string[];
+  // ── Rules 2.0 (all optional: absent = a pre-2.0 match, see rules.ts) ─────────
+  rulesVersion?: 1 | 2;
+  mode?: 'standard' | 'quick';
+  /** Seeds headlines, bots and the last-resort tiebreak. */
+  matchSeed?: number;
+  /** Runoff rounds added after the calendar Election Day. */
+  extraRounds?: number;
+  /** States locked for a battleground round. */
+  calledStates?: Record<StateId, PlayerId>;
+  /** Players who have spent their signature ability. */
+  abilityUsed?: Record<PlayerId, boolean>;
+  /** Votes held and the round that total was first reached (tiebreak). */
+  evReached?: Record<PlayerId, { ev: number; round: number }>;
+  /** Votes per player after each round: results graph and replay. */
+  history?: RoundRecord[];
+  /** Balance experiments only; never set by the app or the server. */
+  rulesOverride?: Partial<Ruleset>;
 }
 
 /**
@@ -130,6 +149,14 @@ export interface GameModifiers {
   entryCapLifted?: boolean;
   /** End each resolution by knocking a rung off the tightest state (October Surprise). */
   octoberSurprise?: boolean;
+  /** Shorter ladders: secure at 6 / 8 / 12 (Rules 2.0). Derived from the ruleset. */
+  shortLadder?: boolean;
+  /** Coalition payout multipliers this round (headline payday). Derived. */
+  coalitionBoost?: Record<StateGroupId, number>;
+  /** Per-state price multipliers this round (headline sale, Rally). Derived, never stored. */
+  stateCostMults?: Record<StateId, number>;
+  /** States whose first-visit limit is lifted this round (Ground Game). Derived. */
+  openStates?: Record<StateId, true>;
 }
 
 // ── Pending allocation (per player, hidden until resolution) ──────────────────
@@ -138,8 +165,12 @@ export interface WalletDraw {
   amount: number;
 }
 
+/** 'ability' is a Rules 2.0 action and always carries rungs: 0. */
+export type PlanKind = 'state' | 'national' | 'ability';
+
 export interface PendingPurchase {
-  kind: 'state' | 'national';
+  kind: PlanKind;
+  /** State or network id; '' for an ability with no target. */
   targetId: StateId | NationalGroupId;
   /** Rungs being added this turn. */
   rungs: number;
@@ -151,7 +182,7 @@ export interface PendingPurchase {
 
 /** Client-submitted allocation intent. Cost and wallet draw are server-derived. */
 export interface PurchaseIntent {
-  kind: 'state' | 'national';
+  kind: PlanKind;
   targetId: StateId | NationalGroupId;
   rungs: number;
 }
@@ -160,7 +191,7 @@ export interface PurchaseIntent {
 export interface RoundPurchase {
   playerId: PlayerId;
   candidateId: string;
-  kind: 'state' | 'national';
+  kind: PlanKind;
   /** stateId (e.g. 'GA') or nationalGroupId (e.g. 'Gun Lobby') */
   targetId: string;
   rungsBought: number;
@@ -175,6 +206,18 @@ export interface ElectoralResult {
   readonly winner: PlayerId | null;
   /** Player IDs who win by forfeit (leaver quit mid-game). All listed players receive a win. */
   readonly forfeitVictors?: readonly PlayerId[];
+  /** Rules 2.0 count, one entry per stage of election night. */
+  readonly stages?: readonly CountStage[];
+  /** How the winner was decided. */
+  readonly decidedBy?: 'majority' | 'transfer' | 'tiebreak' | 'plurality';
+  readonly tiebreak?: 'states' | 'influence' | 'earliest' | 'draw';
+}
+
+/** One pass of the count. `eliminated` is dropped after this stage. */
+export interface CountStage {
+  readonly evByPlayer: Record<PlayerId, number>;
+  readonly stateLeaders: Record<StateId, PlayerId | null>;
+  readonly eliminated?: PlayerId;
 }
 
 // ── Turn resolution report (drives the RESOLUTION-phase UI / clash animation) ──
@@ -193,7 +236,27 @@ export interface TurnReport {
   newlySecured: SecuredEvent[];
   /** Net national-cash delta per player across the turn (purchases + income). */
   incomeByPlayer: Record<PlayerId, number>;
+  /** Ordered story of the round (Rules 2.0). Drives the recap and analysis. */
+  events?: TurnEvent[];
 }
+
+/** One finished round, kept small so it can ride in saves and lobbies. */
+export interface RoundRecord {
+  round: number;
+  ev: Record<PlayerId, number>;
+  /** States that changed hands this round. */
+  flips: [StateId, PlayerId][];
+}
+
+export type TurnEvent =
+  | { type: 'ability'; playerId: PlayerId; targetId: string }
+  | { type: 'gain'; playerId: PlayerId; targetId: string; national: boolean; from: number; to: number; cost: number }
+  | { type: 'clash'; targetId: string; national: boolean; playerIds: PlayerId[]; refund: number; lost: number }
+  | { type: 'blocked'; playerId: PlayerId; byId: PlayerId; targetId: StateId; refund: number }
+  | { type: 'flip'; targetId: StateId; from: PlayerId | null; to: PlayerId; ev: number }
+  | { type: 'secure'; playerId: PlayerId; targetId: string; national: boolean }
+  | { type: 'coalition'; groupId: string; from: PlayerId | null; to: PlayerId | null }
+  | { type: 'headline'; playerId: PlayerId; targetId: StateId; amount: number };
 
 // ── Multiplayer / Supabase types ──────────────────────────────────────────────
 
@@ -246,6 +309,9 @@ export interface WaitingLobbyState {
   playerCount: number;
   hostPlayerId: string;
   players: WaitingPlayer[];
+  /** Rules the match will use. Absent means the original rules (older clients and servers). */
+  rulesVersion?: 1 | 2;
+  mode?: 'standard' | 'quick';
   /** Host opted into "Crazy Mode" (2 guaranteed modifiers). Read by create_lobby. */
   crazyMode?: boolean;
 }

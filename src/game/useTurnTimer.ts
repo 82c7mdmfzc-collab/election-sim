@@ -56,12 +56,16 @@ export function useTurnTimer(): TurnTimerState {
   const pauseTurnDeadline = useGameStore((s) => s.pauseTurnDeadline);
   const submitTurn = useGameStore((s) => s.submitTurn);
   const electionAlertOpen = useGameStore((s) => s.electionAlertOpen);
+  const multiplayerMode = useGameStore((s) => s.multiplayerMode);
+  const activeIsBot = useGameStore((s) => s.players.filter((p) => !p.eliminated)[s.activePlayerIndex]?.isBot);
 
   const [now, setNow] = useState(() => Date.now());
 
   // Mirror of HandoffCurtain's needCurtain so the two agree exactly on pause.
   const curtainShowing =
     phase === 'PLANNING' &&
+    multiplayerMode === 'single' &&
+    !activeIsBot &&
     activePlayerIndex > 0 &&
     handoffAckKey !== `${turn}:${activePlayerIndex}`;
 
@@ -113,13 +117,13 @@ export function useTurnTimer(): TurnTimerState {
   // ── Auto-submit on expiry (fire once per turn/player) ───────────────────────
   const firedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (phase !== 'PLANNING' || turnDeadline == null) return;
+    if (phase !== 'PLANNING' || turnDeadline == null || shouldPause || !useGameStore.getState().viewingGame) return;
     if (Date.now() < turnDeadline) return;
     const key = `${turn}:${activePlayerIndex}`;
     if (firedForRef.current === key) return;
     firedForRef.current = key;
     submitTurn();
-  }, [now, phase, turn, activePlayerIndex, turnDeadline, submitTurn]);
+  }, [now, phase, turn, activePlayerIndex, turnDeadline, shouldPause, submitTurn]);
 
   // ── Derive the public state ─────────────────────────────────────────────────
   const isActive = phase === 'PLANNING' && turnTimeLimit != null;

@@ -28,22 +28,17 @@ import {
   rollElection,
   resolveElection as engineResolveElection,
   tallyElectoralVotes,
-  validatePurchase,
-  bestAffinityForState,
-  calcStateCost,
-  calcNationalCost,
-  computeWalletSplit,
 } from './engine';
+import { electionPreview, hashSeed } from './campaign';
+import { candidateForRules } from './candidateRules';
+import { buildPlan, quoteMove } from './plan';
+import { stampRules, type CampaignMode } from './rules';
 import { createInitialGameState, createInitialGameStateFromPlayers, ALL_STATES } from './statesData';
 import { STATE_GROUPS } from './config';
 import { dailyDateKey, getDailyChallengeConfig, resolveDailyOpponents } from './dailyChallenge';
-import { rollHitsChance, rollModifierIds, applyRolledModifiers, dailyModifierId } from './modifiers';
+import { applyRolledModifiers, dailyModifierId } from './modifiers';
 import { recordDailyResultRemote } from './profile';
-import {
-  candidateAtLevel,
-  candidateAtMastery,
-  candidateStartingLevel,
-} from './candidateMastery';
+import { MASTERY_SCALE_V2, candidateAtMastery } from './candidateMastery';
 import { rpcForfeitAndFinish } from '../utils/supabaseClient';
 import { advanceHostPhase } from '../utils/multiplayerActions';
 import { pushMySubmission, resolveHostTurn } from '../utils/multiplayerActions';
@@ -52,6 +47,7 @@ import { clearGameTiming, gameDurationSeconds, markGameStarted, track } from '..
 import { recordDailyChallengeResult } from '../utils/localPrefs';
 import { useProfile } from '../hooks/useProfile';
 import { CANDIDATE_MAP, type CandidateDef } from './candidates';
+import { canResumeCampaign } from './savedCampaign';
 import type {
   BotDifficulty,
   ElectoralResult,
@@ -59,6 +55,7 @@ import type {
   GameState,
   LobbyGameState,
   PendingPurchase,
+  PlanKind,
   PlayerState,
   RoundPurchase,
   TurnReport,
@@ -74,6 +71,15 @@ interface WorkingCash {
 }
 
 // ── Store shape ───────────────────────────────────────────────────────────────
+
+export interface StartOptions {
+  modifierIds?: string[];
+  mode?: CampaignMode;
+  /** Fixes headlines, bots and tiebreaks (Daily Race: the same for everyone). */
+  seed?: string;
+  /** Ignore mastery so every player has the same candidate (Daily Race). */
+  standardStats?: boolean;
+}
 
 interface GameStore extends GameState {
   phase: GamePhase;
@@ -97,6 +103,8 @@ interface GameStore extends GameState {
   clearModifierReveal(): void;
   /** True while the current game is today's Daily Challenge (drives local streak + analytics). */
   isDailyChallenge: boolean;
+  /** Date of the challenge being played, even if resumed after midnight. */
+  dailyChallengeDate: string | null;
   /** True while a first-run guided campaign is active. */
   isOpeningCampaign: boolean;
   /**
@@ -125,6 +133,8 @@ interface GameStore extends GameState {
   // ── Turn timer ───────────────────────────────────────────────────────────────
   turnTimeLimit: number | null;
   turnDeadline: number | null;
+  /** Time left when a local campaign is saved to Home. */
+  pausedTurnMs: number | null;
   handoffAckKey: string | null;
   /** True while a full-screen heads-up modal (the election-approaching banner) is
    *  up; pauses the turn deadline like the hot-seat curtain. Transient, never
@@ -143,7 +153,7 @@ interface GameStore extends GameState {
     chosen: CandidateDef[],
     turnTimeLimit?: number | null,
     botSeats?: Record<string, BotDifficulty>,
-    opts?: { modifierIds?: string[] },
+    opts?: StartOptions,
   ): void;
   /**
    * Start today's Daily Challenge: the player brings their own candidate, and the
@@ -153,10 +163,13 @@ interface GameStore extends GameState {
   startDailyChallenge(playerCandidate: CandidateDef, dateKey: string): void;
   /** Start the guided first campaign: one Easy bot, no timer, normal rules. */
   startOpeningCampaign(): void;
-  allocate(kind: 'state' | 'national', targetId: string, rungs: number): { ok: boolean; reason?: string };
-  cancelAllocation(kind: 'state' | 'national', targetId: string): void;
+  allocate(kind: PlanKind, targetId: string, rungs: number): { ok: boolean; reason?: string };
+  cancelAllocation(kind: PlanKind, targetId: string): void;
+  clearPlan(): void;
   /** Retract just the most-recently queued rung for a target (refunds it). */
-  retractLastAllocation(kind: 'state' | 'national', targetId: string): void;
+  retractLastAllocation(kind: PlanKind, targetId: string): void;
+  /** Replace a computer seat's whole plan (solo only). */
+  setPlan(playerId: string, pending: PendingPurchase[]): void;
   submitTurn(): void;
   confirmResolution(): void;
   dismissResolutionTicker(): void;
@@ -218,6 +231,12 @@ function emptyPending(players: PlayerState[]): Record<string, PendingPurchase[]>
 function emptySubmitted(players: PlayerState[]): Record<string, boolean> {
   return Object.fromEntries(players.map((p) => [p.id, false]));
 }
+
+/** Optional match fields a merge-style `set` would otherwise carry into the next match. */
+const CLEAR_V2 = {
+  rulesVersion: undefined, mode: undefined, matchSeed: undefined, extraRounds: undefined, calledStates: undefined,
+  abilityUsed: undefined, evReached: undefined, modifiers: undefined, activeModifierIds: undefined, history: undefined,
+} satisfies Partial<GameState>;
 
 /** Unique-enough id for one game session — keys the once-per-game reward grant. */
 function newGameId(): string {
@@ -295,7 +314,7 @@ function recordForfeitLoss(s: GameStore): void {
   const botDifficulty = strongestBotDifficulty(bots);
 
   if (s.isDailyChallenge) {
-    const dateKey = dailyDateKey();
+    const dateKey = s.dailyChallengeDate ?? dailyDateKey();
     recordDailyChallengeResult(dateKey, false, electoralVotes);
     if (useProfile.getState().userId) void recordDailyResultRemote(dateKey, false, electoralVotes);
   }
@@ -317,6 +336,19 @@ function recordForfeitLoss(s: GameStore): void {
 
 function rollScheduledElectionForTurn<T extends GameState>(state: T, turn = state.turn): boolean {
   return rollElection({ ...state, turn });
+}
+
+/**
+ * Re-price a plan after something is removed. Removing an ability can raise prices
+ * or limits, so moves that no longer fit are dropped instead of being kept wrongly.
+ */
+function replan(s: GameStore, playerId: string, kept: PendingPurchase[]): Partial<GameStore> {
+  const { pending, working } = buildPlan(s, playerId, kept);
+  if (!working) return {};
+  return {
+    pendingByPlayer: { ...s.pendingByPlayer, [playerId]: pending },
+    workingCash: { ...s.workingCash, [playerId]: { nationalCash: working.nationalCash, groupWallets: working.groupWallets } },
+  };
 }
 
 /** Returns the player this device should operate as (local in online; activeIndex in hot-seat). */
@@ -372,6 +404,7 @@ export const useGameStore = create<GameStore>()(
         versusPending: false,
         modifierRevealPending: false,
         isDailyChallenge: false,
+        dailyChallengeDate: null,
         isOpeningCampaign: false,
         viewingGame: false,
         gameId: null,
@@ -382,25 +415,24 @@ export const useGameStore = create<GameStore>()(
         submittedPlayers: [],
         turnTimeLimit: null,
         turnDeadline: null,
+        pausedTurnMs: null,
         handoffAckKey: null,
         electionAlertOpen: false,
 
         // ── startGame ─────────────────────────────────────────────────────────
         startGame(chosen, turnTimeLimit, botSeats, opts) {
+          clearSession();
           const mastery = useProfile.getState().profile.candidateMastery;
-          const leveledChosen = chosen.map((candidate) => (
-            botSeats?.[candidate.id]
-              ? candidateAtLevel(candidate, candidateStartingLevel(candidate))
-              : candidateAtMastery(candidate, mastery)
-          ));
-          const fresh = createInitialGameState(leveledChosen);
-          // Modifier roll: caller-supplied ids (Daily → deterministic) override; else
-          // every game has a 40% chance of one random modifier. applyRolledModifiers
-          // stamps fresh.modifiers/activeModifierIds and applies any War Chest cash.
-          const modifierIds = opts?.modifierIds
-            ?? (rollHitsChance(Math.random) ? rollModifierIds(1, [], Math.random) : []);
-          applyRolledModifiers(fresh, modifierIds);
+          const leveledChosen = chosen.map((candidate) => {
+            const base = candidateForRules(candidate, 2, opts?.mode);
+            return botSeats?.[candidate.id] || opts?.standardStats ? base : candidateAtMastery(base, mastery, MASTERY_SCALE_V2);
+          });
           const gameId = newGameId();
+          const fresh = stampRules(createInitialGameState(leveledChosen), opts?.mode ?? 'standard', hashSeed(opts?.seed ?? gameId));
+          // Rules 2.0 varies matches through announced headlines, so a whole-match
+          // modifier is only used when the caller asks for one (Daily Race).
+          const modifierIds = opts?.modifierIds ?? [];
+          applyRolledModifiers(fresh, modifierIds);
           // Tag computer-controlled seats (Solo). Player ids equal candidate ids
           // here, and every other map keys by id, so this is a safe overlay.
           const players = botSeats
@@ -410,10 +442,10 @@ export const useGameStore = create<GameStore>()(
                   : p,
               )
             : fresh.players;
-          const nextTurnTimeLimit = turnTimeLimit ?? get().turnTimeLimit ?? null;
+          const nextTurnTimeLimit = turnTimeLimit === undefined ? get().turnTimeLimit : turnTimeLimit;
           trackStartedGame(gameId, players.some((p) => p.isBot) ? 'bot' : 'single', players, nextTurnTimeLimit);
           set({
-            ...fresh,
+            ...CLEAR_V2, ...fresh,
             players,
             gameId,
             phase: 'PLANNING',
@@ -430,10 +462,19 @@ export const useGameStore = create<GameStore>()(
             hasSubmittedLocalTurn: false,
             turnTimeLimit: nextTurnTimeLimit,
             turnDeadline: null,
+            pausedTurnMs: null,
+            electionAlertOpen: false,
+            electionTallyProgress: 0,
+            multiplayerMode: 'single',
+            localPlayerId: null,
+            lobbyId: null,
+            hostPlayerId: null,
+            submittedPlayers: [],
             handoffAckKey: '1:0',
             versusPending: true,
             modifierRevealPending: modifierIds.length > 0,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
             viewingGame: true,
           });
@@ -447,10 +488,10 @@ export const useGameStore = create<GameStore>()(
           const botSeats = Object.fromEntries(opponents.map((o) => [o.id, cfg.difficulty]));
           // Reuse the standard solo start path (sets isDailyChallenge:false), then flag it.
           // The Daily always gets ONE deterministic modifier (same for everyone that day).
-          get().startGame(chosen, cfg.turnTimeLimit, botSeats, { modifierIds: [dailyModifierId(dateKey)] });
+          get().startGame(chosen, cfg.turnTimeLimit, botSeats, { modifierIds: [dailyModifierId(dateKey)], seed: `daily:${dateKey}`, standardStats: true });
           // The daily modifier is predecided and already shown on the pre-game screen,
           // so skip the slot-machine reveal — it shouldn't feel like a random roll.
-          set({ isDailyChallenge: true, modifierRevealPending: false });
+          set({ isDailyChallenge: true, dailyChallengeDate: dateKey, modifierRevealPending: false });
         },
 
         // ── startOpeningCampaign ────────────────────────────────────────────────
@@ -458,7 +499,7 @@ export const useGameStore = create<GameStore>()(
           const human = CANDIDATE_MAP.tooley;
           const opponent = CANDIDATE_MAP.trump;
           // No modifier on the guided first mission — keep onboarding clean.
-          get().startGame([human, opponent], null, { [opponent.id]: 'easy' }, { modifierIds: [] });
+          get().startGame([human, opponent], null, { [opponent.id]: 'easy' }, { mode: 'quick' });
           track('first_mission_started', { candidate_id: human.id, opponent_id: opponent.id });
           set({ isOpeningCampaign: true });
         },
@@ -477,6 +518,7 @@ export const useGameStore = create<GameStore>()(
         // gate (never persisted → cold boot shows Home, not the board), so flipping
         // it true drops the player back into their saved game.
         resumeGame() {
+          if (!canResumeCampaign(get().phase)) return;
           set({ viewingGame: true });
         },
 
@@ -485,7 +527,16 @@ export const useGameStore = create<GameStore>()(
         // and in progress. Home's Resume CTA re-enters it. Used by the Android
         // hardware back button so backing out never abandons a campaign.
         minimizeGame() {
-          set({ viewingGame: false });
+          const snap = get();
+          if (snap.multiplayerMode === 'online' || !canResumeCampaign(snap.phase)) return;
+          AudioManager.stop('tick');
+          set({
+            viewingGame: false,
+            turnDeadline: null,
+            pausedTurnMs: snap.phase !== 'PLANNING' ? null : snap.turnDeadline == null
+              ? snap.pausedTurnMs
+              : Math.max(0, snap.turnDeadline - Date.now()),
+          });
         },
 
         // ── allocate ──────────────────────────────────────────────────────────
@@ -495,69 +546,27 @@ export const useGameStore = create<GameStore>()(
 
           const player = localPlayer(snap);
           if (!player) return { ok: false };
+          if (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id)) return { ok: false };
 
           const wc = snap.workingCash[player.id];
           if (!wc) return { ok: false };
 
-          const startRung =
-            kind === 'state'
-              ? (snap.rungs[targetId]?.[player.id] ?? 0)
-              : (snap.natRungs[targetId]?.[player.id] ?? 0);
-
-          const pendingForTarget = (snap.pendingByPlayer[player.id] ?? []).filter(
-            (p) => p.targetId === targetId,
-          );
-          const pendingRungs = pendingForTarget.reduce((s, p) => s + p.rungs, 0);
-          const playerProxy: PlayerState = {
-            ...player,
-            nationalCash: wc.nationalCash,
-            groupWallets: wc.groupWallets,
-          };
-
-          // workingCash already nets out every pending purchase queued this turn,
-          // so the proxy above reflects post-pending balances. Pass 0 here —
-          // passing the pending-cost sum again would double-count it and wrongly
-          // reject affordable buys. Matches the server resolver (lobbySecurity.ts).
-          const err = validatePurchase(playerProxy, 0, {
-            kind,
-            targetId,
-            rungsToBuy: rungs,
-            startRung,
-            pendingRungs,
-          }, snap.modifiers);
-          if (err) {
-            console.warn('allocate rejected:', err.reason);
-            return { ok: false, reason: err.reason };
-          }
-
-          let cost: number;
-          let walletDraw: PendingPurchase['walletDraw'];
-
-          if (kind === 'state') {
-            const usState = ALL_STATES.find((s) => s.id === targetId)!;
-            const discount = bestAffinityForState(playerProxy, targetId);
-            cost = calcStateCost(targetId, usState.baseCampaignCost, startRung + pendingRungs, rungs, discount, snap.modifiers);
-            const split = computeWalletSplit(playerProxy, targetId, cost);
-            if (!split) return { ok: false, reason: 'Insufficient funds.' };
-            walletDraw = split.walletDraw;
-          } else {
-            cost = calcNationalCost(targetId, startRung + pendingRungs, rungs, playerProxy);
-            walletDraw = [{ wallet: 'NATIONAL', amount: cost }];
-          }
+          const working: PlayerState = { ...player, nationalCash: wc.nationalCash, groupWallets: wc.groupWallets };
+          const quote = quoteMove(snap, working, snap.pendingByPlayer[player.id] ?? [], { kind, targetId, rungs });
+          if (!quote.ok) return { ok: false, reason: quote.reason };
+          const { purchase } = quote;
 
           const nextWc = {
             nationalCash: wc.nationalCash,
             groupWallets: { ...wc.groupWallets },
           };
-          for (const draw of walletDraw) {
+          for (const draw of purchase.walletDraw) {
             if (draw.wallet === 'NATIONAL') {
               nextWc.nationalCash -= draw.amount;
             } else {
               nextWc.groupWallets[draw.wallet] = (nextWc.groupWallets[draw.wallet] ?? 0) - draw.amount;
             }
           }
-
-          const purchase: PendingPurchase = { kind, targetId, rungs, cost, walletDraw };
 
           set((s) => ({
             pendingByPlayer: {
@@ -575,27 +584,26 @@ export const useGameStore = create<GameStore>()(
           if (snap.phase !== 'PLANNING') return;
           const player = localPlayer(snap);
           if (!player) return;
+          if (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id)) return;
 
           const pending = snap.pendingByPlayer[player.id] ?? [];
-          const toRemove = pending.filter((p) => p.kind === kind && p.targetId === targetId);
-          if (toRemove.length === 0) return;
+          const kept = pending.filter((p) => !(p.kind === kind && p.targetId === targetId));
+          if (kept.length !== pending.length) set(replan(snap, player.id, kept));
+        },
 
-          const newPending = pending.filter((p) => !(p.kind === kind && p.targetId === targetId));
-          const freshWc: WorkingCash = {
-            nationalCash: player.nationalCash,
-            groupWallets: { ...player.groupWallets },
-          };
-          for (const p of newPending) {
-            for (const d of p.walletDraw) {
-              if (d.wallet === 'NATIONAL') freshWc.nationalCash -= d.amount;
-              else freshWc.groupWallets[d.wallet] = (freshWc.groupWallets[d.wallet] ?? 0) - d.amount;
-            }
-          }
-
-          set((s) => ({
-            pendingByPlayer: { ...s.pendingByPlayer, [player.id]: newPending },
-            workingCash: { ...s.workingCash, [player.id]: freshWc },
-          }));
+        clearPlan() {
+          const snap = get();
+          if (snap.phase !== 'PLANNING') return;
+          const player = localPlayer(snap);
+          if (!player || (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id))) return;
+          if (!snap.pendingByPlayer[player.id]?.length) return;
+          set({
+            pendingByPlayer: { ...snap.pendingByPlayer, [player.id]: [] },
+            workingCash: {
+              ...snap.workingCash,
+              [player.id]: { nationalCash: player.nationalCash, groupWallets: { ...player.groupWallets } },
+            },
+          });
         },
 
         // ── retractLastAllocation ────────────────────────────────────────────
@@ -606,30 +614,18 @@ export const useGameStore = create<GameStore>()(
           if (snap.phase !== 'PLANNING') return;
           const player = localPlayer(snap);
           if (!player) return;
+          if (snap.multiplayerMode === 'online' && snap.submittedPlayers.includes(player.id)) return;
 
           const pending = snap.pendingByPlayer[player.id] ?? [];
-          let lastIdx = -1;
-          for (let i = pending.length - 1; i >= 0; i--) {
-            if (pending[i].kind === kind && pending[i].targetId === targetId) { lastIdx = i; break; }
-          }
-          if (lastIdx === -1) return;
+          let last = -1;
+          pending.forEach((p, i) => { if (p.kind === kind && p.targetId === targetId) last = i; });
+          if (last >= 0) set(replan(snap, player.id, pending.filter((_, i) => i !== last)));
+        },
 
-          const newPending = pending.filter((_, i) => i !== lastIdx);
-          const freshWc: WorkingCash = {
-            nationalCash: player.nationalCash,
-            groupWallets: { ...player.groupWallets },
-          };
-          for (const p of newPending) {
-            for (const d of p.walletDraw) {
-              if (d.wallet === 'NATIONAL') freshWc.nationalCash -= d.amount;
-              else freshWc.groupWallets[d.wallet] = (freshWc.groupWallets[d.wallet] ?? 0) - d.amount;
-            }
-          }
-
-          set((s) => ({
-            pendingByPlayer: { ...s.pendingByPlayer, [player.id]: newPending },
-            workingCash: { ...s.workingCash, [player.id]: freshWc },
-          }));
+        setPlan(playerId, pending) {
+          const snap = get();
+          if (snap.phase !== 'PLANNING' || snap.multiplayerMode === 'online') return;
+          set({ pendingByPlayer: { ...snap.pendingByPlayer, [playerId]: pending } });
         },
 
         // ── submitTurn ───────────────────────────────────────────────────────
@@ -727,7 +723,7 @@ export const useGameStore = create<GameStore>()(
           if (delegatePhaseIfOnline(snap, 'confirmResolution', (resolved) => get().syncFromPayload(resolved))) return;
 
           if (snap.electionScheduled) {
-            const result = tallyElectoralVotes(snap);
+            const result = electionPreview(snap);
             set({ electionResult: result, phase: 'ELECTION', electionScheduled: false });
           } else {
             const newDeadline = snap.turnTimeLimit != null ? Date.now() + snap.turnTimeLimit * 1000 : null;
@@ -758,7 +754,7 @@ export const useGameStore = create<GameStore>()(
           const outcome = engineResolveElection(snap);
 
           if (outcome.type === 'winner') {
-            set({ phase: 'ELECTION_TALLY', electionTallyProgress: 0 });
+            set({ phase: 'ELECTION_TALLY', electionResult: outcome.result, electionTallyProgress: 0 });
             return;
           }
 
@@ -767,6 +763,7 @@ export const useGameStore = create<GameStore>()(
             set((s) => ({
               hungColleges: s.hungColleges + 1,
               electionScheduled: rollScheduledElectionForTurn(s, s.turn + 1),
+              ...(outcome.nextState ? { extraRounds: outcome.nextState.extraRounds, calledStates: outcome.nextState.calledStates } : {}),
               electionResult: null,
               phase: 'PLANNING',
               turn: s.turn + 1,
@@ -832,7 +829,7 @@ export const useGameStore = create<GameStore>()(
         reset() {
           const fresh = createInitialGameState();
           set({
-            ...fresh,
+            ...CLEAR_V2, ...fresh,
             phase: 'SETUP',
             activePlayerIndex: 0,
             pendingByPlayer: emptyPending(fresh.players),
@@ -854,8 +851,12 @@ export const useGameStore = create<GameStore>()(
             submittedPlayers: [],
             turnTimeLimit: null,
             turnDeadline: null,
+            pausedTurnMs: null,
+            viewingGame: false,
+            electionAlertOpen: false,
             handoffAckKey: null,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
           });
         },
@@ -873,7 +874,7 @@ export const useGameStore = create<GameStore>()(
           }
           const fresh = createInitialGameState();
           set({
-            ...fresh,
+            ...CLEAR_V2, ...fresh,
             phase: 'MENU',
             activePlayerIndex: 0,
             pendingByPlayer: emptyPending(fresh.players),
@@ -895,8 +896,12 @@ export const useGameStore = create<GameStore>()(
             submittedPlayers: [],
             turnTimeLimit: null,
             turnDeadline: null,
+            pausedTurnMs: null,
+            viewingGame: false,
+            electionAlertOpen: false,
             handoffAckKey: null,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
           });
           AudioManager.play('quit');
@@ -914,7 +919,7 @@ export const useGameStore = create<GameStore>()(
           clearSession();
           const fresh = createInitialGameState();
           set({
-            ...fresh,
+            ...CLEAR_V2, ...fresh,
             phase: 'MENU',
             activePlayerIndex: 0,
             pendingByPlayer: emptyPending(fresh.players),
@@ -936,8 +941,12 @@ export const useGameStore = create<GameStore>()(
             submittedPlayers: [],
             turnTimeLimit: null,
             turnDeadline: null,
+            pausedTurnMs: null,
+            viewingGame: false,
+            electionAlertOpen: false,
             handoffAckKey: null,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
           });
         },
@@ -964,7 +973,11 @@ export const useGameStore = create<GameStore>()(
           // The reveal fires once, when a fresh online game (turn 1) first arrives.
           const startingOnlineGame =
             cur.phase !== 'PLANNING' && payload.phase === 'PLANNING' && payload.turn === 1;
+          // One id per room and match, so results are recorded once even after a reload.
+          const gameId = cur.lobbyId ? `mp-${cur.lobbyId}` : cur.gameId;
+          if (startingOnlineGame && gameId && gameId !== cur.gameId) trackStartedGame(gameId, 'online', payload.players, payload.turnTimeLimitSec ?? null);
           set((s) => ({
+            gameId,
             // Core GameState
             turn: payload.turn,
             seqCounter: payload.seqCounter,
@@ -981,6 +994,14 @@ export const useGameStore = create<GameStore>()(
             // Rolled modifiers ride on the synced state so all seats resolve alike.
             modifiers: payload.modifiers,
             activeModifierIds: payload.activeModifierIds,
+            rulesVersion: payload.rulesVersion,
+            mode: payload.mode,
+            matchSeed: payload.matchSeed,
+            extraRounds: payload.extraRounds,
+            calledStates: payload.calledStates,
+            abilityUsed: payload.abilityUsed,
+            evReached: payload.evReached,
+            history: payload.history,
             modifierRevealPending: startingOnlineGame
               ? (payload.activeModifierIds?.length ?? 0) > 0
               : s.modifierRevealPending,
@@ -1041,7 +1062,7 @@ export const useGameStore = create<GameStore>()(
           const newDeadline = tl != null ? Date.now() + tl * 1000 : null;
           trackStartedGame(gameId, 'online', fresh.players, tl);
           set({
-            ...fresh,
+            ...CLEAR_V2, ...fresh,
             gameId,
             phase: 'PLANNING',
             activePlayerIndex: 0,
@@ -1057,9 +1078,11 @@ export const useGameStore = create<GameStore>()(
             resolutionTickerDone: false,
             hasSubmittedLocalTurn: false,
             turnDeadline: newDeadline,
+            pausedTurnMs: null,
             handoffAckKey: '1:0',
             versusPending: true,
             isDailyChallenge: false,
+            dailyChallengeDate: null,
             isOpeningCampaign: false,
             viewingGame: true,
           });
@@ -1071,12 +1094,13 @@ export const useGameStore = create<GameStore>()(
         },
 
         armTurnDeadline(now = Date.now()) {
-          const { phase, turnTimeLimit, turnDeadline } = get();
+          if (!get().viewingGame) return;
+          const { phase, turnTimeLimit, turnDeadline, pausedTurnMs } = get();
           if (phase !== 'PLANNING' || turnTimeLimit == null) {
             if (turnDeadline !== null) set({ turnDeadline: null });
             return;
           }
-          set({ turnDeadline: now + turnTimeLimit * 1000 });
+          set({ turnDeadline: now + (pausedTurnMs ?? turnTimeLimit * 1000), pausedTurnMs: null });
         },
 
         pauseTurnDeadline() {
@@ -1088,11 +1112,12 @@ export const useGameStore = create<GameStore>()(
         },
 
         acknowledgeHandoff(now = Date.now()) {
-          const { turn, activePlayerIndex, phase, turnTimeLimit } = get();
+          const { turn, activePlayerIndex, phase, turnTimeLimit, pausedTurnMs } = get();
           set({
             handoffAckKey: `${turn}:${activePlayerIndex}`,
             turnDeadline:
-              phase === 'PLANNING' && turnTimeLimit != null ? now + turnTimeLimit * 1000 : null,
+              phase === 'PLANNING' && turnTimeLimit != null ? now + (pausedTurnMs ?? turnTimeLimit * 1000) : null,
+            pausedTurnMs: null,
           });
         },
       };
@@ -1111,7 +1136,8 @@ export const useGameStore = create<GameStore>()(
               k !== 'versusPending' &&
               k !== 'modifierRevealPending' &&
               k !== 'viewingGame' &&
-              k !== 'phase' &&
+              // Online phase is restored from the server after session validation.
+              (k !== 'phase' || state.multiplayerMode === 'single') &&
               k !== 'localPlayerId' &&
               k !== 'lobbyId' &&
               k !== 'hostPlayerId' &&
@@ -1177,17 +1203,13 @@ export function usePendingRungs(kind: 'state' | 'national', targetId: string): n
 export function useElectoralResult(): ElectoralResult {
   const rungs = useGameStore((s) => s.rungs);
   const securedBy = useGameStore((s) => s.securedBy);
-  const reachSeq = useGameStore((s) => s.reachSeq);
   const players = useGameStore((s) => s.players);
-  const natRungs = useGameStore((s) => s.natRungs);
-  const natReachSeq = useGameStore((s) => s.natReachSeq);
-  const natSecuredBy = useGameStore((s) => s.natSecuredBy);
-  return tallyElectoralVotes({
-    turn: 0, seqCounter: 0, players,
-    rungs, natRungs, reachSeq, natReachSeq,
-    securedBy, natSecuredBy,
-    stateGroupDominance: {}, hungColleges: 0, electionScheduled: false,
-  });
+  const modifiers = useGameStore((s) => s.modifiers);
+  // The board only changes when one of these does, so read the rest at that moment.
+  return useMemo(
+    () => tallyElectoralVotes({ ...useGameStore.getState(), rungs, securedBy, players, modifiers }),
+    [rungs, securedBy, players, modifiers],
+  );
 }
 
 export function useSecuredEVs(playerId: string): number {

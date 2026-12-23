@@ -1,13 +1,12 @@
 /**
- * HelpButton — a persistent "?" affordance that opens the rules reference in a
- * modal overlay. Mounted in the HeaderHud so help is one tap away mid-game.
+ * HelpButton — a persistent "?" affordance that opens the rules reference from the
+ * match menu.
  */
 
 import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Modal } from './ui/Modal';
 import { AudioManager } from '../utils/audioManager';
 import { HowToPlayPanel } from './HowToPlayPanel';
-import { HelpIcon } from './icons';
 
 export function HelpButton() {
   const [open, setOpen] = useState(false);
@@ -17,26 +16,9 @@ export function HelpButton() {
 
   return (
     <>
-      <button
-        type="button"
-        className="help-btn"
-        onClick={show}
-        aria-label="How to play"
-        title="How to play"
-      >
-        <HelpIcon size={18} />
-      </button>
-      {open && createPortal(
-        // Portal to <body>: mounted inside the in-game options sheet, which uses a
-        // CSS transform — a transformed ancestor traps position:fixed children, so
-        // without the portal this full-screen overlay would be confined to the sheet.
-        <div className="help-overlay" role="dialog" aria-modal="true" onClick={hide}>
-          <div className="help-overlay__panel" onClick={(e) => e.stopPropagation()}>
-            <HowToPlayPanel onClose={hide} />
-          </div>
-        </div>,
-        document.body,
-      )}
+      <button type="button" className="menu-btn" onClick={show}>How to play</button>
+      {open && <Modal label="How to play" onClose={hide} panelClassName="help-overlay__panel">
+            <HowToPlayPanel onClose={hide} /></Modal>}
     </>
   );
 }

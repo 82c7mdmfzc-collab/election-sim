@@ -6,11 +6,10 @@
  * the live html classes / palette via applyAppearancePrefs so changes show instantly.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useProfile, selectFunds, selectIsSignedIn } from '../hooks/useProfile';
 import { CloseIcon } from './icons';
 import { useAndroidBack } from '../hooks/useAndroidBack';
-import { useDismissable } from '../hooks/useDismissable';
 import { AudioManager } from '../utils/audioManager';
 import { isNativeRuntime } from '../utils/platform';
 import { applyAppearancePrefs } from '../utils/appearance';
@@ -19,6 +18,9 @@ import {
   isReducedMotion, setReducedMotion,
   isColorblindMode, setColorblindMode,
 } from '../utils/localPrefs';
+import { Modal } from './ui/Modal';
+import { HowToPlayPanel } from './HowToPlayPanel';
+import { PRIVACY_URL, SOCIAL_DISCORD_URL, SOCIAL_INSTAGRAM_URL, TERMS_URL, openExternal } from '../utils/openExternal';
 import { SfxVolumeBar, MusicVolumeBar } from './MuteButton';
 import { AccountDeletionSection } from './AccountDeletionSection';
 import { nativeRewardedAdsAvailable, showAdPrivacyOptions } from '../utils/rewardedAds';
@@ -63,22 +65,11 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
   const [signingOut, setSigningOut] = useState(false);
   const [privacyStatus, setPrivacyStatus] = useState<string | null>(null);
   const [openingPrivacy, setOpeningPrivacy] = useState(false);
-  const { closing, requestClose } = useDismissable(onClose);
-
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      AudioManager.play('quit');
-      requestClose();
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [requestClose]);
+  const [help, setHelp] = useState(false);
 
   function close() {
     AudioManager.play('quit');
-    requestClose();
+    onClose();
   }
 
   // Android hardware back closes the panel, same as the ✕ button.
@@ -95,7 +86,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
 
   function handleSignIn() {
     AudioManager.play('click');
-    requestClose(() => { onClose(); onOpenAccount?.(); });
+    onClose(); onOpenAccount?.();
   }
 
   function toggleHaptics(next: boolean) {
@@ -130,13 +121,13 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
   }
 
   return (
-    <div className={`help-overlay${closing ? ' help-overlay--closing' : ''}`} role="dialog" aria-modal="true" onClick={close}>
-      <div className="help-overlay__panel settings-panel" onClick={(e) => e.stopPropagation()}>
+    <Modal label="Settings" onClose={close} panelClassName="help-overlay__panel settings-panel">
         <div className="howto__head">
           <h2 className="howto__title">Settings</h2>
           <button type="button" className="howto__close" onClick={close} aria-label="Close"><CloseIcon size={18} /></button>
         </div>
 
+        <div className="settings-cols"><div>
         <div className="settings-section settings-section--account">
           <div className="settings-section__title">Account</div>
           {signedIn ? (
@@ -178,6 +169,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
           <MusicVolumeBar />
         </div>
 
+        </div><div>
         <div className="settings-section">
           <div className="settings-section__title">Accessibility</div>
           {native && (
@@ -195,11 +187,22 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
             onChange={toggleMotion}
           />
           <ToggleRow
-            label="Colorblind-safe colors"
-            hint="A distinct palette for player seats and the map."
+            label="Color-blind colors"
+            hint="A clearer palette for players and the map."
             checked={cb}
             onChange={toggleColorblind}
           />
+        </div>
+
+        <div className="settings-section">
+          <div className="settings-section__title">Help and community</div>
+          <div className="settings-links">
+            <button type="button" className="btn" onClick={() => { AudioManager.play('click'); setHelp(true); }}>How to play</button>
+            <button type="button" className="btn" onClick={() => void openExternal(SOCIAL_DISCORD_URL)}>Discord</button>
+            <button type="button" className="btn" onClick={() => void openExternal(SOCIAL_INSTAGRAM_URL)}>Instagram</button>
+            <button type="button" className="btn" onClick={() => void openExternal(PRIVACY_URL)}>Privacy</button>
+            <button type="button" className="btn" onClick={() => void openExternal(TERMS_URL)}>Terms</button>
+          </div>
         </div>
 
         {nativeRewardedAdsAvailable() && (
@@ -216,7 +219,9 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
             <span className="settings-toggle__hint" role="status">{privacyStatus}</span>
           </div>
         )}
-      </div>
-    </div>
+        </div></div>
+      
+      {help && <Modal label="How to play" onClose={() => setHelp(false)} panelClassName="help-overlay__panel"><HowToPlayPanel onClose={() => setHelp(false)} /></Modal>}
+    </Modal>
   );
 }

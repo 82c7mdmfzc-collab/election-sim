@@ -86,11 +86,11 @@ export function isBannerId(id: string | null | undefined): id is string {
   return !!c && c.category === 'profile_banner';
 }
 
-/** Free cosmetics are always usable; priced ones require an unlock token `cosmetic:<id>`. */
+/** Free cosmetics are always usable; priced and season ones need an unlock token `cosmetic:<id>`. */
 export function isCosmeticAvailable(id: string, unlocked: readonly string[]): boolean {
   const c = COSMETIC_MAP[id];
   if (!c) return false;
-  return c.unlockCost === 0 || unlocked.includes(`cosmetic:${id}`);
+  return (c.unlockCost === 0 && !c.seasonExclusive) || unlocked.includes(`cosmetic:${id}`);
 }
 
 /** Resolve a `share_frame` id (or null/unknown) to its palette, falling back to default. */

@@ -28,7 +28,8 @@ import {
   type SeasonObjective,
 } from '../game/season';
 import { AudioManager } from '../utils/audioManager';
-import { BackButton } from './BackButton';
+import { Modal } from './ui/Modal';
+import { Screen } from '../ui/Screen';
 import { ConfirmDialog } from './ConfirmDialog';
 import { track } from '../utils/analytics';
 
@@ -79,13 +80,7 @@ export function SeasonPass({ onBack }: { onBack: () => void }) {
 
   if (!cat || !header || !season) {
     return (
-      <div className="setup native-screen season-screen">
-        <div className="setup__header"><h1 className="setup__title">Campaign Trail</h1></div>
-        <div className="season-empty">No active season right now — check back soon.</div>
-        <div className="setup__foot">
-          <BackButton onClick={onBack} label="Back to Menu" />
-        </div>
-      </div>
+      <Screen title="Season" onBack={onBack}><div className="gate"><p>No active season right now. Check back soon.</p></div></Screen>
     );
   }
 
@@ -134,101 +129,49 @@ export function SeasonPass({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="setup native-screen season-screen">
-      <div className="setup__header">
-        <h1 className="setup__title">Season</h1>
-        <p className="setup__sub">{cat.title}</p>
-        {nowMs > 0 && <span className="season-countdown">{seasonCountdown(cat.endsAt, nowMs)}</span>}
-      </div>
-
-      <div className="season-body">
-      {/* XP header */}
-      <div className="season-header">
-        <div className="season-header__row">
-          <span className="season-header__tier">Tier {header.tier}</span>
-          <span className="season-header__xp">
-            {header.isMax ? 'Track complete' : `${header.xpToNext} XP to Tier ${header.tier + 1}`}
-          </span>
+    <Screen title={cat.title} onBack={onBack} right={nowMs > 0 && <span className="st-note">{seasonCountdown(cat.endsAt, nowMs)}</span>}>
+      <div className="se">
+        <div className="se-head">
+          <div>
+            <strong>Tier {header.tier}</strong><span>{header.isMax ? 'Every tier reached' : `${header.xpToNext} XP to tier ${header.tier + 1}`}</span>
+            <span className="su-bar"><i style={{ width: `${header.pct}%` }} /></span>
+          </div>
+          {progress.premium ? <span className="se-paid">Campaign Trail unlocked</span> : !cat.ended && (
+            <button type="button" className="btn btn--paper" disabled={busy === 'unlock'} onClick={() => { AudioManager.play('click'); setConfirmUnlock(true); }}>{busy === 'unlock' ? 'Unlocking…' : `Unlock the top row: ${cat.premiumCost.toLocaleString()} Funds`}</button>
+          )}
         </div>
-        <div className="season-header__bar"><div className="season-header__fill" style={{ width: `${header.pct}%` }} /></div>
-        {!progress.premium && !cat.ended && (
-          <button
-            type="button"
-            className="btn-cta season-unlock"
-            disabled={busy === 'unlock'}
-            onClick={() => { AudioManager.play('click'); setConfirmUnlock(true); }}
-          >
-            {busy === 'unlock' ? 'Unlocking…' : `Unlock Campaign Trail — ${cat.premiumCost.toLocaleString()} Funds`}
-          </button>
-        )}
-        {progress.premium && <div className="season-premium-badge">★ Premium unlocked</div>}
-      </div>
-
-      {msg && <div className="season-msg">{msg}</div>}
-
-      {/* Roster Objectives */}
-      <div className="season-objectives">
-        <h2 className="season-subhead">Roster Objectives — win with different candidates</h2>
-        <div className="season-obj-row">
+        {msg && <div className="st-msg" role="status">{msg}</div>}
+        <div className="se-rail">
+          {cat.tiers.map((t) => (
+            <div key={t.tier} className={`se-tier${progress.xp >= t.cumXp ? ' is-reached' : ''}${t.tier === currentTier + 1 ? ' is-current' : ''}`}>
+              <b>{t.tier}</b>
+              <TierLane reward={t.premium} track="premium" tier={t} status={season} busy={busy} locked={!progress.premium} onClaim={() => claimTier(t, 'premium')} />
+              <TierLane reward={t.free} track="free" tier={t} status={season} busy={busy} locked={false} onClaim={() => claimTier(t, 'free')} />
+            </div>
+          ))}
+        </div>
+        <h2>Win with different candidates</h2>
+        <div className="se-goals">
           {cat.objectives.map((o) => {
-            const have = progress.candidatesWon.length;
-            const met = have >= o.threshold;
+            const have = progress.candidatesWon.length, met = have >= o.threshold;
             const claimed = isObjectiveClaimed(season.claims, o.id);
             const meta = OBJECTIVE_META[o.id] ?? { name: o.id, description: '' };
             return (
-              <div key={o.id} className={`season-obj-card${claimed ? ' is-claimed' : ''}`}>
-                <div className="season-obj-card__name">{meta.name}</div>
-                <div className="season-obj-card__desc">{meta.description}</div>
-                <div className="season-obj-card__prog">{Math.min(have, o.threshold)} / {o.threshold}</div>
-                <div className="season-obj-card__reward">
-                  +{o.xp} XP{o.funds ? ` · ${o.funds.toLocaleString()} Funds` : ''}
-                  {o.cosmetic ? ` · ${COSMETIC_MAP[o.cosmetic]?.name ?? o.cosmetic}` : ''}
-                </div>
-                {claimed ? (
-                  <div className="season-obj-card__done">Claimed ✓</div>
-                ) : (
-                  <button
-                    type="button"
-                    className="season-claim-btn"
-                    disabled={!met || busy === `obj:${o.id}`}
-                    onClick={() => claimObjective(o)}
-                  >
-                    {met ? (busy === `obj:${o.id}` ? 'Claiming…' : 'Claim') : 'Locked'}
-                  </button>
-                )}
+              <div key={o.id} className="se-goal">
+                <strong>{meta.name}</strong><span>{meta.description}</span>
+                <span>+{o.xp} XP{o.funds ? `, ${o.funds.toLocaleString()} Funds` : ''}{o.cosmetic ? `, ${COSMETIC_MAP[o.cosmetic]?.name ?? o.cosmetic}` : ''}</span>
+                {claimed ? <b>Claimed</b> : met
+                  ? <button type="button" className="btn btn--paper" disabled={busy === `obj:${o.id}`} onClick={() => claimObjective(o)}>{busy === `obj:${o.id}` ? 'Claiming…' : 'Claim'}</button>
+                  : <b>{have} of {o.threshold}</b>}
               </div>
             );
           })}
         </div>
-      </div>
-
-      {/* Tier rail */}
-      <div className="season-rail-wrap">
-        <div className="season-rail shop-rail">
-          {cat.tiers.map((t) => {
-            const reached = progress.xp >= t.cumXp;
-            const isCurrent = t.tier === currentTier + 1;
-            return (
-              <div key={t.tier} className={`season-tier${reached ? ' is-reached' : ''}${isCurrent ? ' is-current' : ''}`}>
-                <div className="season-tier__num">{t.tier}</div>
-                <TierLane reward={t.premium} track="premium" tier={t} status={season} busy={busy}
-                  locked={!progress.premium} onClaim={() => claimTier(t, 'premium')} />
-                <TierLane reward={t.free} track="free" tier={t} status={season} busy={busy}
-                  locked={false} onClaim={() => claimTier(t, 'free')} />
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      </div>
-
-      <div className="setup__foot">
-        <BackButton onClick={onBack} label="Back to Menu" />
       </div>
 
       {confirmUnlock && (
         <ConfirmDialog
-          message={`Unlock the premium Campaign Trail for ${cat.premiumCost.toLocaleString()} Campaign Funds? You have ${funds.toLocaleString()}.`}
+          message={`Unlock the top row of rewards for ${cat.premiumCost.toLocaleString()} Campaign Funds? You have ${funds.toLocaleString()}.`}
           confirmLabel="Unlock"
           cancelLabel="Cancel"
           onConfirm={doUnlock}
@@ -237,22 +180,12 @@ export function SeasonPass({ onBack }: { onBack: () => void }) {
       )}
 
       {tomeClaim && (
-        <div className="help-overlay" role="dialog" aria-modal="true" onClick={(e) => { if (e.target === e.currentTarget) setTomeClaim(null); }}>
-          <div className="help-overlay__panel season-tome-picker">
-            <h3>Apply the Mastery Tome</h3>
-            <p className="season-tome-picker__sub">Choose a candidate to gain the XP.</p>
-            <div className="season-tome-picker__grid">
-              {ownedCandidates.map((c) => (
-                <button key={c.id} type="button" className="season-tome-picker__btn" onClick={() => claimTome(c.id)}>
-                  {CANDIDATE_MAP[c.id]?.name ?? c.id}
-                </button>
-              ))}
-            </div>
-            <button type="button" className="mp-back" onClick={() => setTomeClaim(null)}>Cancel</button>
-          </div>
-        </div>
+        <Modal label="Choose who gains the mastery XP" onClose={() => setTomeClaim(null)} panelClassName="confirm-dialog">
+          <p className="confirm-dialog__msg">Who gains the mastery XP?</p>
+          <div className="se-tomes">{ownedCandidates.map((c) => <button key={c.id} type="button" className="btn" onClick={() => claimTome(c.id)}>{CANDIDATE_MAP[c.id]?.name ?? c.id}</button>)}</div>
+        </Modal>
       )}
-    </div>
+    </Screen>
   );
 }
 
@@ -281,9 +214,9 @@ function TierLane({ reward, track, tier, status, busy, locked, onClaim }: {
         <span className="season-lane__done"><CheckIcon size={14} /></span>
       ) : locked ? (
         <span className="season-lane__lock"><LockIcon size={14} /></span>
-      ) : (
-        <button type="button" className="season-claim-btn" disabled={!claimable || busy === busyKey} onClick={onClaim}>
-          {claimable ? (busy === busyKey ? '…' : 'Claim') : 'Locked'}
+      ) : !claimable ? null : (
+        <button type="button" className="btn btn--paper" disabled={busy === busyKey} onClick={onClaim}>
+          {busy === busyKey ? '…' : 'Claim'}
         </button>
       )}
     </div>

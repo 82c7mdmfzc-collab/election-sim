@@ -168,8 +168,8 @@ export function applyCandidateMasteryResult(
   };
 }
 
-function tuneStat(value: number, level: CandidateLevel): number {
-  const step = level - 1;
+function tuneStat(value: number, level: CandidateLevel, scale: number): number {
+  const step = (level - 1) * scale;
   if (value >= 0.20) return Math.min(0.30, Number((value + step * 0.025).toFixed(3)));
   if (value >= 0.10) return Math.min(value + 0.05, Number((value + step * 0.0125).toFixed(3)));
   if (value > 0) return value;
@@ -177,27 +177,30 @@ function tuneStat(value: number, level: CandidateLevel): number {
   return 0;
 }
 
-function tuneMap(stats: Record<string, number>, level: CandidateLevel): Record<string, number> {
-  return Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, tuneStat(value, level)]));
+function tuneMap(stats: Record<string, number>, level: CandidateLevel, scale: number): Record<string, number> {
+  return Object.fromEntries(Object.entries(stats).map(([key, value]) => [key, tuneStat(value, level, scale)]));
 }
 
-export function candidateAtLevel(candidate: CandidateDef, level: CandidateLevel): CandidateDef {
+/** Rules 2.0 keeps earned levels but softens them, so skill decides more than training. */
+export const MASTERY_SCALE_V2 = 0.5;
+
+export function candidateAtLevel(candidate: CandidateDef, level: CandidateLevel, scale = 1): CandidateDef {
   const floor = candidateStartingLevel(candidate);
   const safeLevel = Math.max(floor, Math.min(5, level)) as CandidateLevel;
   const step = safeLevel - 1;
   const statsScale = candidate.id !== 'washington';
   return {
     ...candidate,
-    startingCash: candidate.startingCash + (statsScale ? step * 3 : 0),
+    startingCash: candidate.startingCash + (statsScale ? Math.round(step * 3 * scale) : 0),
     baseIncome: candidate.baseIncome,
-    affinities: statsScale ? tuneMap(candidate.affinities, safeLevel) : { ...candidate.affinities },
-    payoutModifiers: statsScale ? tuneMap(candidate.payoutModifiers, safeLevel) : { ...candidate.payoutModifiers },
+    affinities: statsScale ? tuneMap(candidate.affinities, safeLevel, scale) : { ...candidate.affinities },
+    payoutModifiers: statsScale ? tuneMap(candidate.payoutModifiers, safeLevel, scale) : { ...candidate.payoutModifiers },
   };
 }
 
-export function candidateAtMastery(candidate: CandidateDef, mastery: CandidateMastery): CandidateDef {
+export function candidateAtMastery(candidate: CandidateDef, mastery: CandidateMastery, scale = 1): CandidateDef {
   const entry = normalizeCandidateMasteryEntry(mastery[candidate.id], candidate);
-  return candidateAtLevel(candidate, entry.level);
+  return candidateAtLevel(candidate, entry.level, scale);
 }
 
 export interface NextMasteryTarget {

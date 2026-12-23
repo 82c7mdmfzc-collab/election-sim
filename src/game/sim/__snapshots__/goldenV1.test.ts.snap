@@ -1,0 +1,40 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`v1 golden replays > replays 2-player matches byte for byte 1`] = `
+[
+  "60df4bef",
+  "cf1dbc77",
+  "94fc85f6",
+  "79a242d7",
+  "4ec336a",
+  "daa5b20f",
+  "c2677512",
+  "a29074c5",
+]
+`;
+
+exports[`v1 golden replays > replays 3-player matches byte for byte 1`] = `
+[
+  "3d569e45",
+  "73b48dc2",
+  "8d999557",
+  "320eb151",
+  "fd8b587b",
+  "1aa92f28",
+  "341b9b52",
+  "85e38cab",
+]
+`;
+
+exports[`v1 golden replays > replays 4-player matches byte for byte 1`] = `
+[
+  "77b707a5",
+  "fe22637c",
+  "34123baf",
+  "ea1434c8",
+  "d9281bf1",
+  "d0364204",
+  "9bb72404",
+  "87b91ebc",
+]
+`;

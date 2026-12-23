@@ -3,7 +3,7 @@
  *
  * Signed out: the shared SignInButtons. Web can show OAuth providers; native
  * iOS currently uses email-code auth. An account is required to earn Campaign
- * Funds, unlock characters, and play online.
+ * Funds, unlock candidates, and play online.
  * Signed in without a username: claim the one-time permanent username.
  * Signed in with a username: show username, Campaign Funds, lifetime record, and
  * a sign-out button.
@@ -11,7 +11,7 @@
 
 import { useEffect, useState } from 'react';
 import { useProfile } from '../hooks/useProfile';
-import { useAndroidBack } from '../hooks/useAndroidBack';
+import { Modal } from './ui/Modal';
 import { AudioManager } from '../utils/audioManager';
 import { UsernameClaim } from './UsernameClaim';
 import { SignInButtons } from './SignInButtons';
@@ -54,16 +54,12 @@ export function AuthGate({ onClose, onViewLeaderboard }: AuthGateProps) {
     onClose();
   }
 
-  // Android hardware back closes the panel, same as the ✕ button.
-  useAndroidBack(close);
-
   const { stats } = profile;
   const counters = profile.achievementCounters;
 
   return (
     <>
-    <div className="help-overlay" role="dialog" aria-modal="true" onClick={close}>
-      <div className="help-overlay__panel auth-gate" onClick={(e) => e.stopPropagation()}>
+    <Modal label="Your account" onClose={close} panelClassName="help-overlay__panel auth-gate">
         <div className="howto__head">
           <h2 className="howto__title">Your Account</h2>
           <button type="button" className="howto__close" onClick={close} aria-label="Close">✕</button>
@@ -72,7 +68,7 @@ export function AuthGate({ onClose, onViewLeaderboard }: AuthGateProps) {
         {guest ? (
           <div className="auth-gate__save">
             <p className="auth-gate__hint">
-              Sign in to earn Campaign Funds, unlock characters, and play online. Your progress
+              Sign in to earn Campaign Funds, unlock candidates, and play online. Your progress
               syncs across every device.
             </p>
             <SignInButtons />
@@ -81,7 +77,7 @@ export function AuthGate({ onClose, onViewLeaderboard }: AuthGateProps) {
           <UsernameClaim />
         ) : (
           <>
-            <div className="auth-tabs native-only" role="tablist" aria-label="Account sections">
+            <div className="auth-tabs game-only" role="tablist" aria-label="Account sections">
               {[
                 ['profile', 'Profile'],
                 ['progress', 'Progress'],
@@ -185,8 +181,7 @@ export function AuthGate({ onClose, onViewLeaderboard }: AuthGateProps) {
             Terms of Service
           </button>
         </p>
-      </div>
-    </div>
+      </Modal>
     {pickAvatar && <AvatarPicker onClose={() => setPickAvatar(false)} />}
     </>
   );

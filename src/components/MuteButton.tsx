@@ -1,15 +1,13 @@
 /**
- * Volume controls — exported as three components:
+ * Volume controls:
  *   SfxVolumeBar   — slider + icon for sound effects volume
  *   MusicVolumeBar — slider + icon for music volume
- *   MuteButton     — legacy global mute (kept for web header compat)
  */
 
 import { useState } from 'react';
 import { AudioManager } from '../utils/audioManager';
 import { haptic } from '../utils/haptics';
 import {
-  isMuted, setMuted,
   isSfxMuted, setSfxMuted, getSfxVolume, setSfxVolumeLevel,
   isMusicMuted, setMusicMuted, getMusicVolume, setMusicVolumeLevel,
 } from '../utils/localPrefs';
@@ -53,7 +51,7 @@ export function SfxVolumeBar() {
       >
         {effectiveVolume === 0 ? <VolumeOffIcon size={18} /> : <VolumeOnIcon size={18} />}
       </button>
-      <span className="vol-bar__label">SFX</span>
+      <span className="vol-bar__label">Effects</span>
       <input
         type="range"
         className="vol-bar__slider"
@@ -122,62 +120,3 @@ export function MusicVolumeBar() {
   );
 }
 
-/**
- * HomeAudioControls — the home-page sound dial. A speaker button that toggles a
- * small panel holding the SFX + Music volume bars. Available on both web and
- * native so background music can be tuned or silenced from the main menu.
- */
-export function HomeAudioControls() {
-  const [open, setOpen] = useState(false);
-  const allMuted = isSfxMuted() && isMusicMuted();
-
-  return (
-    <div className={`home-audio${open ? ' home-audio--open' : ''}`} data-sfx="none">
-      <button
-        type="button"
-        className="home-audio__toggle"
-        onClick={() => setOpen((o) => !o)}
-        aria-label="Sound settings"
-        aria-expanded={open}
-        title="Sound"
-      >
-        {allMuted ? <VolumeOffIcon size={20} /> : <VolumeOnIcon size={20} />}
-      </button>
-      {open && (
-        <>
-          <div className="home-audio__scrim" onClick={() => setOpen(false)} aria-hidden />
-          <div className="home-audio__panel" role="dialog" aria-label="Sound settings">
-            <SfxVolumeBar />
-            <MusicVolumeBar />
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-/** Legacy global mute — kept so web HeaderHud still compiles. */
-export function MuteButton() {
-  const [muted, setMutedState] = useState<boolean>(() => isMuted());
-
-  function toggle() {
-    const next = !muted;
-    setMutedState(next);
-    setMuted(next);
-    AudioManager.setMuted(next);
-    if (!next) AudioManager.play('click');
-  }
-
-  return (
-    <button
-      type="button"
-      className="mute-btn"
-      onClick={toggle}
-      aria-label={muted ? 'Unmute sound' : 'Mute sound'}
-      aria-pressed={muted}
-      title={muted ? 'Sound off' : 'Sound on'}
-    >
-      {muted ? <VolumeOffIcon size={18} /> : <VolumeOnIcon size={18} />}
-    </button>
-  );
-}

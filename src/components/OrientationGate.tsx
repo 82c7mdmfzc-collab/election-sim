@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Poster } from '../ui/Art';
 
 /**
  * Full-screen "rotate your device" gate. Elector is landscape-only.
@@ -43,22 +44,10 @@ export function OrientationGate() {
   return (
     <div className="orient-gate" role="dialog" aria-modal="true" aria-label="Rotate your device">
       <div className="orient-gate__inner">
-        <div className="orient-gate__phone" aria-hidden>
-          <svg viewBox="0 0 80 80" width="84" height="84" fill="none">
-            <rect x="26" y="10" width="28" height="50" rx="5" stroke="currentColor" strokeWidth="3" />
-            <line x1="36" y1="15" x2="44" y2="15" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
-            <path
-              d="M14 64 a26 26 0 0 1 26 -26"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-            <path d="M40 33 l4 9 l-9 -2 z" fill="currentColor" />
-          </svg>
-        </div>
-        <h2 className="orient-gate__title">Rotate your device</h2>
+        <Poster candidateId="tooley" ribbon="Elector" eager />
+        <h2 className="orient-gate__title">Turn your phone sideways</h2>
         <p className="orient-gate__text">
-          Elector is built for landscape. Turn your device sideways to keep playing.
+          The whole country fits better that way.
         </p>
       </div>
     </div>

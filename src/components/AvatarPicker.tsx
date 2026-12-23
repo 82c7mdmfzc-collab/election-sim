@@ -9,7 +9,7 @@
 
 import { useState } from 'react';
 import { useProfile } from '../hooks/useProfile';
-import { useAndroidBack } from '../hooks/useAndroidBack';
+import { Modal } from './ui/Modal';
 import { AudioManager } from '../utils/audioManager';
 import { Avatar } from './Avatar';
 import {
@@ -28,7 +28,6 @@ export function AvatarPicker({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
 
   function close() { AudioManager.play('quit'); onClose(); }
-  useAndroidBack(close);
 
   async function pick(id: string) {
     if (busy) return;
@@ -43,8 +42,7 @@ export function AvatarPicker({ onClose }: { onClose: () => void }) {
   const tiles = avatarsByCategory(cat);
 
   return (
-    <div className="help-overlay avatar-picker" role="dialog" aria-modal="true" onClick={close}>
-      <div className="help-overlay__panel avatar-picker__panel" onClick={(e) => e.stopPropagation()}>
+    <Modal label="Profile picture" onClose={close} panelClassName="help-overlay__panel avatar-picker__panel">
         <div className="howto__head">
           <h2 className="howto__title">Profile Picture</h2>
           <button type="button" className="howto__close" onClick={close} aria-label="Close">✕</button>
@@ -113,7 +111,6 @@ export function AvatarPicker({ onClose }: { onClose: () => void }) {
             );
           })}
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

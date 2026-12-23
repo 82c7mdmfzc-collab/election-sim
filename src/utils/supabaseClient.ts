@@ -82,7 +82,8 @@ export async function rpcJoinLobbyPlayer(
 ): Promise<void> {
   const { error } = await supabase.rpc('join_lobby_player', {
     p_lobby_id: lobbyId,
-    p_player: player,
+    // The server keeps apps without Rules 2.0 out of Rules 2.0 rooms.
+    p_player: { ...player, rulesVersion: 2 },
   });
   if (error) throw error;
 }
@@ -114,7 +115,7 @@ export async function rpcCreateLobby(args: {
       p_room_code: args.roomCode,
       p_is_public: args.isPublic,
       p_player_count: args.playerCount,
-      p_game_state: args.gameState,
+      p_game_state: { ...args.gameState, rulesVersion: 2 },
     })
     .single();
   if (error || !data) throw error ?? new Error('create_lobby returned no row');
@@ -130,7 +131,9 @@ export async function rpcFindLobbyByCode(roomCode: string): Promise<LobbyRow | n
 }
 
 export async function rpcListPublicLobbies(): Promise<LobbyRow[]> {
-  const { data, error } = await supabase.rpc('list_public_lobbies');
+  let { data, error } = await supabase.rpc('list_public_lobbies_v2');
+  // A server that predates Rules 2.0 has only the original list.
+  if (error) ({ data, error } = await supabase.rpc('list_public_lobbies'));
   if (error) throw error;
   return (data ?? []) as LobbyRow[];
 }

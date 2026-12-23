@@ -1,19 +1,16 @@
 /**
  * Shop — spend Campaign Funds to unlock premium characters.
  *
- * Lists every PREMIUM_CANDIDATES entry with its asymmetric trade-offs (reusing
- * ModifierSheet) so the purchase is informed. Owned characters show a badge;
- * locked ones show their price and a progress bar toward affording it.
+ * Each candidate opens a file with their ability, strengths and weak spots, so
+ * the purchase is informed. Locked ones show their price and progress to it.
  *
  * Purchases go through useProfile.unlock(), which is server-validated (the server
  * owns the price) and falls back to a local check when offline/guest.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PREMIUM_CANDIDATES } from '../game/candidates';
-import { CheckIcon } from './icons';
 import { candidateMasteryTrainingOffer, normalizeCandidateMasteryEntry } from '../game/candidateMastery';
-import { playerColorHex } from '../game/playerColors';
 import { isCandidateFreeClaimAvailable } from '../game/promos';
 import { VICTORY_MESSAGES, isVictoryMessageAvailable, type VictoryMessage } from '../game/victoryMessages';
 import { useProfile, type AdRewardClaimResult } from '../hooks/useProfile';
@@ -21,7 +18,7 @@ import { AudioManager } from '../utils/audioManager';
 import { haptic } from '../utils/haptics';
 import { FUNDS_BUNDLES, displayFundsPrice, getFundsPrices, iapPlatform, nativeIapAvailable, purchase, recoverAndroidPurchases, type PurchaseResult } from '../utils/iap';
 import { getSelectedVictoryMessage, setSelectedVictoryMessage, getSelectedShareFrame, setSelectedShareFrame, getSelectedMapTheme, setSelectedMapTheme } from '../utils/localPrefs';
-import { cosmeticsByCategory, purchasableCosmetics, isCosmeticAvailable, type CosmeticDef } from '../game/cosmetics';
+import { cosmeticsByCategory, isCosmeticAvailable, type CosmeticDef } from '../game/cosmetics';
 import { applyAppearancePrefs } from '../utils/appearance';
 import { ProfileBanner } from './ProfileBanner';
 import {
@@ -40,7 +37,9 @@ import {
 import { track } from '../utils/analytics';
 import { InviteFriend } from './InviteFriend';
 import { CandidateStatsModal } from './CandidateStatsModal';
-import { BackButton } from './BackButton';
+import { Screen } from '../ui/Screen';
+import { inkOf } from '../ui/ink';
+import { themePaper } from '../game/mapTheme';
 import { Portrait } from './Portrait';
 
 interface ShopProps {
@@ -72,7 +71,7 @@ function priceValue(priceLabel: string): number {
  *  pack card never renders blank, even on a build that predates the art. */
 function CoinArt({ src }: { src: string }) {
   const [failed, setFailed] = useState(false);
-  if (failed) return <span className="coin-inline funds-card__coin-fallback" aria-hidden />;
+  if (failed) return <span className="coin funds-card__coin-fallback" aria-hidden />;
   return (
     <img
       className="funds-card__img"
@@ -303,7 +302,7 @@ function RewardedAdCard() {
             <span style={{ width: `${progress}%` }} />
           </div>
           <p>Campaign ads keep fresh challengers on the trail.</p>
-          <button type="button" className="rewarded-ad__cancel" onClick={cancelInlineAd}>
+          <button type="button" className="btn" onClick={cancelInlineAd}>
             Cancel
           </button>
         </div>
@@ -311,7 +310,7 @@ function RewardedAdCard() {
 
       <button
         type="button"
-        className="rewarded-ad__button"
+        className="btn btn--paper"
         disabled={phase !== 'idle' || limitReached}
         onClick={beginAd}
       >
@@ -358,8 +357,9 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
   const showPaidFunds = hasNativeBilling; // native StoreKit only — no web billing
   const nativeBillingHeld = (billingPlatform === 'ios' || billingPlatform === 'android') && !hasNativeBilling;
   const showAdRewards = rewardedAdBridgeAvailable() || inlineRewardedAdsEnabled();
-  // Open on the funds store so buying Campaign Funds is the first thing players see.
-  const [tab, setTab] = useState<ShopTab>('funds');
+  const [tab, setTab] = useState<ShopTab>('recruit');
+  /** Items sold for Funds, plus season items this player already owns. */
+  const purchasableOrOwned = (category: CosmeticDef['category']) => cosmeticsByCategory(category).filter((c) => !c.seasonExclusive || isCosmeticAvailable(c.id, unlocked));
   // Recruit candidate whose "click to see stats" popup is open (null = closed).
   const [statsModalId, setStatsModalId] = useState<string | null>(null);
   const statsCandidate = statsModalId
@@ -722,336 +722,96 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
     );
   }
 
+  const Item = ({ on, owned, busyId, id, name, text, cost, onClick, children }: { on: boolean; owned: boolean; busyId: string | null; id: string; name: string; text: string; cost: number; onClick: () => void; children?: ReactNode }) => (
+    <button type="button" className={`st-item${on ? ' is-on' : ''}`} disabled={busyId !== null} aria-pressed={on} onClick={onClick}>
+      {children}<strong>{name}</strong><span>{text}</span>
+      <small>{on ? 'In use' : owned ? 'Use this' : busyId === id ? 'Unlocking…' : `${cost.toLocaleString()} Funds`}</small>
+    </button>
+  );
+
   return (
-    <div className="shop native-screen">
-      <div className="shop__header">
-        <BackButton onClick={onBack} silent className="native-only" />
-        <h1 className="shop__title">Store</h1>
-        <span className="shop__balance">
-          <span className="coin-inline" aria-hidden />
-          {funds.toLocaleString()} Campaign Funds
-        </span>
-      </div>
-
-      <div className="shop__tabs native-only" role="tablist" aria-label="Store sections">
-        {[
-          ['funds', 'Funds'],
-          ['recruit', 'Recruit'],
-          ['cosmetics', 'Cosmetics'],
-          ['earn', 'Earn'],
-          ['messages', 'Messages'],
-        ].map(([id, label]) => (
-          <button
-            key={id}
-            type="button"
-            className={`shop__tab${tab === id ? ' is-active' : ''}`}
-            role="tab"
-            aria-selected={tab === id}
-            onClick={() => selectTab(id as ShopTab)}
-          >
-            {label}
-          </button>
+    <Screen title="Store" onBack={onBack} className="ca st" right={<span className="st-funds"><i className="coin" aria-hidden />{funds.toLocaleString()} Funds</span>}>
+      <nav className="ca-nav" aria-label="Store sections">
+        {([['recruit', 'Candidates'], ['funds', 'Campaign Funds'], ['cosmetics', 'Looks'], ['messages', 'Victory speeches'], ['earn', 'Earn Funds']] as const).filter(([id]) => id !== 'funds' || showPaidFunds || nativeBillingHeld).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={tab === id} onClick={() => { AudioManager.play('click'); selectTab(id); }}>{label}</button>
         ))}
-      </div>
-
-      <div className="shop__body">
-        <p className="shop__sub">Win games to earn Campaign Funds, then recruit new candidates to your roster.</p>
-
-        <section className={`shop__pane shop__pane--funds${tab === 'funds' ? ' is-active' : ''}${purchaseMsg ? ' has-purchase-message' : ''}`}>
-          <h2 className="shop__section" style={{ marginTop: '0.5rem' }}>Buy Campaign Funds</h2>
-          <p className="shop__sub">
-            {showPaidFunds
-              ? 'Top up Campaign Funds instantly to recruit new candidates faster.'
-              : 'Top up Campaign Funds instantly in the Elector app.'}
-          </p>
-          {purchaseMsg && <div className="shop__purchase-msg">{purchaseMsg}</div>}
-          {showPaidFunds ? (
-            <div className="funds-grid shop-rail">
-              {FUNDS_BUNDLES.map((b) => {
-                const nativePrice = nativePrices[b.sku];
-                // StoreKit's localized price when it resolves, with a UK guard for
-                // sandbox/TestFlight returning USD despite a UK device context.
-                const displayPrice = displayFundsPrice(b, nativePrice);
-                return (
-                  <div key={b.sku} className="funds-card">
-                    {b.badge && <span className="funds-card__badge">{b.badge}</span>}
-                    <CoinArt src={b.imageUrl} />
-                    <div className="funds-card__details">
-                      <div className="funds-card__amount">
-                        <span className="coin-inline coin-inline--large" aria-hidden />
-                        {b.funds.toLocaleString()}
-                      </div>
-                      <div className="funds-card__label">Campaign Funds</div>
-                      <div className="funds-card__price">{displayPrice}</div>
-                    </div>
-                    <button
-                      type="button"
-                      className="funds-card__buy"
-                      disabled={buyingSku === b.sku}
-                      onClick={() => buyFunds(b.sku)}
-                    >
-                      {buyingSku === b.sku ? 'Processing…' : 'Buy'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="funds-web-note">
-              <span className="coin-inline coin-inline--large" aria-hidden />
-              <div className="funds-web-note__body">
-                <strong>
-                  {nativeBillingHeld ? 'Campaign Funds purchases are unavailable in this build' : 'Buy Campaign Funds in the app'}
-                </strong>
-                <p>
-                  {nativeBillingHeld
-                    ? 'In-app purchases aren’t configured for this build yet.'
-                    : 'Campaign Funds top-ups are available in the Elector app for iPhone and Android. On the web you can still earn Campaign Funds by winning games, watching ads, and inviting friends.'}
-                </p>
-              </div>
-            </div>
-          )}
-        </section>
-
-        <section className={`shop__pane shop__pane--earn${tab === 'earn' ? ' is-active' : ''}`}>
-          {showAdRewards && (
-            <>
-              <h2 className="shop__section">Earn Campaign Funds</h2>
-              <RewardedAdCard />
-            </>
-          )}
-          <InviteFriend />
-        </section>
-
-        <section className={`shop__pane shop__pane--recruit${tab === 'recruit' ? ' is-active' : ''}`}>
-          <h2 className="shop__section">Recruit Candidates</h2>
-          <p className="shop__sub">Tap a candidate to see their bonuses &amp; penalties, then recruit with Campaign Funds.</p>
-          {recruitMsg && <div className="shop__purchase-msg">{recruitMsg}</div>}
-          <div className="shop__grid shop-rail">
+      </nav>
+      <div className="ca-body">
+        {tab === 'recruit' && <>
+          <p className="st-note">New candidates play differently. They are not stronger. Earn Funds by finishing campaigns.</p>
+          {recruitMsg && <div className="st-msg">{recruitMsg}</div>}
+          <div className="st-roster">
             {PREMIUM_CANDIDATES.map((c) => {
               const owned = unlocked.includes(c.id);
               const freeClaim = !owned && isCandidateFreeClaimAvailable(c.id);
-              const affordable = funds >= c.unlockCost;
-              const pct = Math.min(100, Math.round((funds / c.unlockCost) * 100));
               return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`shop-card${owned ? ' is-owned' : ''}`}
-                  style={{ ['--p-color' as string]: playerColorHex(c.color) }}
-                  onClick={() => { AudioManager.play('click'); setStatsModalId(c.id); }}
-                >
-                  <div className="shop-card__top">
-                    <Portrait className="shop-card__portrait" src={c.portraitUrl} initials={c.portrait} name={c.name} />
-                    <div>
-                      <span className="shop-card__name">{c.name}</span>
-                      <span className="shop-card__tag">{c.tagline}</span>
-                    </div>
-                  </div>
-
-                  <div className="shop-card__foot">
-                    <span className="shop-card__level">Level {normalizeCandidateMasteryEntry(mastery[c.id], c).level}</span>
-                    {owned ? (
-                      <div className="shop-card__owned"><CheckIcon size={13} /> Owned</div>
-                    ) : freeClaim ? (
-                      <span className="shop-card__price shop-card__price--free">Free in July</span>
-                    ) : (
-                      <>
-                        <span className="shop-card__price">{c.unlockCost.toLocaleString()} Campaign Funds</span>
-                        {!affordable && (
-                          <div className="shop-card__progress"><span style={{ width: `${pct}%` }} /></div>
-                        )}
-                      </>
-                    )}
-                    <span className="shop-card__stats-hint">View stats ›</span>
-                  </div>
+                <button key={c.id} type="button" className="st-card" style={{ ['--ink' as string]: inkOf(c.color) }} onClick={() => { AudioManager.play('click'); setStatsModalId(c.id); }}>
+                  <Portrait src={c.portraitUrl} initials={c.portrait} name="" />
+                  {owned && <em>Yours</em>}
+                  <strong>{c.name}</strong>
+                  <span>{owned ? `Mastery level ${normalizeCandidateMasteryEntry(mastery[c.id], c).level}` : freeClaim ? 'Free this month' : `${c.unlockCost.toLocaleString()} Funds`}</span>
+                  {!owned && !freeClaim && <div className="st-bar"><i style={{ width: `${Math.min(100, (funds / c.unlockCost) * 100)}%` }} /></div>}
                 </button>
               );
             })}
           </div>
-        </section>
+        </>}
 
-        <section className={`shop__pane shop__pane--messages${tab === 'messages' ? ' is-active' : ''}`}>
-          <h2 className="shop__section">Victory Messages</h2>
-          <p className="shop__sub">Choose the speech your winner delivers on the victory screen and share card.</p>
-          {cosmeticMsg && <div className="shop__purchase-msg">{cosmeticMsg}</div>}
-          <div className="shop__vm-preview">
-            <span className="shop__vm-preview-label">Equipped</span>
-            <strong>{selectedMessagePreview.label}</strong>
-            <p>“{selectedMessagePreview.text}”</p>
-          </div>
-          <div className="shop__vm-filters" role="tablist" aria-label="Victory message tones">
-            {MESSAGE_FILTERS.map((filter) => (
-              <button
-                key={filter.id}
-                type="button"
-                className={`shop__vm-filter${messageFilter === filter.id ? ' is-active' : ''}`}
-                role="tab"
-                aria-selected={messageFilter === filter.id}
-                onClick={() => setMessageFilter(filter.id)}
-              >
-                {filter.label}
-              </button>
+        {tab === 'funds' && <>
+          <p className="st-note">{showPaidFunds ? 'Funds unlock candidates and looks. One payment, no subscription.' : nativeBillingHeld ? 'Purchases are not set up in this build yet.' : ''}</p>
+          {purchaseMsg && <div className="st-msg" role="status">{purchaseMsg}</div>}
+          {showPaidFunds && <div className="st-packs">
+            {FUNDS_BUNDLES.map((b) => (
+              <div key={b.sku} className="funds-card">
+                {b.badge && <span className="funds-card__badge">{b.badge}</span>}
+                <CoinArt src={b.imageUrl} />
+                <div className="funds-card__amount">{b.funds.toLocaleString()}</div>
+                {/* StoreKit's own localized price once it resolves. */}
+                <button type="button" className="btn btn--paper" disabled={buyingSku === b.sku} onClick={() => buyFunds(b.sku)}>{buyingSku === b.sku ? 'Processing…' : displayFundsPrice(b, nativePrices[b.sku])}</button>
+              </div>
             ))}
-          </div>
-          <div className="shop__vm-list shop-rail">
-            {visibleVictoryMessages.map((m) => {
-              const owned = isVictoryMessageAvailable(m.id, unlocked);
-              const equipped = owned && equippedVM === m.id;
-              const affordable = funds >= m.unlockCost;
-              const foot = owned
-                ? (equipped ? 'Equipped' : 'Equip')
-                : cosmeticBusy === m.id
-                  ? 'Unlocking…'
-                  : guest
-                    ? 'Sign in to unlock'
-                    : `Unlock — ${m.unlockCost.toLocaleString()} Campaign Funds`;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  className={`vm-card${equipped ? ' is-equipped' : ''}${owned ? '' : ' is-locked'}`}
-                  disabled={cosmeticBusy !== null}
-                  onClick={() => unlockOrEquipVictoryMessage(m)}
-                >
-                  <span className="vm-card__label">
-                    {m.label}
-                    {equipped && <span className="vm-card__badge">Equipped</span>}
-                    {m.tone && <span className={`vm-card__tone vm-card__tone--${m.tone}`}>{m.tone}</span>}
-                  </span>
-                  <span className="vm-card__text">“{m.text}”</span>
-                  {!owned && (
-                    <span className="vm-card__lock">
-                      {affordable && !guest ? 'Ready to unlock' : `${m.unlockCost.toLocaleString()} Campaign Funds`}
-                    </span>
-                  )}
-                  <span className={`vm-card__foot${!owned && !affordable && !guest ? ' is-dim' : ''}`}>{foot}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+          </div>}
+        </>}
 
-        <section className={`shop__pane shop__pane--cosmetics${tab === 'cosmetics' ? ' is-active' : ''}`}>
-          {onOpenSeason && (
-            <button
-              type="button"
-              className="season-crosspromo"
-              onClick={() => { AudioManager.play('click'); onOpenSeason(); }}
-            >
-              <span className="season-crosspromo__title">Campaign Trail — Season 1</span>
-              <span className="season-crosspromo__sub">Earn exclusive banners, a map theme &amp; more →</span>
-            </button>
-          )}
-          <h2 className="shop__section">Result Card Frames</h2>
-          <p className="shop__sub">Pick the look of your end-game share card. Purely cosmetic — no gameplay effect.</p>
-          {cosmeticMsg && <div className="shop__purchase-msg">{cosmeticMsg}</div>}
-          <div className="shop__cosmetics shop-rail">
-            {cosmeticsByCategory('share_frame').map((c) => {
-              const owned = isCosmeticAvailable(c.id, unlocked);
-              const equipped = equippedFrame === c.id;
-              const affordable = funds >= c.unlockCost;
-              const foot = owned
-                ? (equipped ? 'Equipped' : 'Equip')
-                : cosmeticBusy === c.id
-                  ? 'Unlocking…'
-                  : guest
-                    ? 'Sign in to unlock'
-                    : `Unlock — ${c.unlockCost.toLocaleString()} Campaign Funds`;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`cosmetic-card${equipped ? ' is-equipped' : ''}${owned ? '' : ' is-locked'}`}
-                  disabled={cosmeticBusy !== null}
-                  onClick={() => unlockOrEquipFrame(c)}
-                >
-                  <span className="cosmetic-card__name">
-                    {c.name}
-                    {equipped && <span className="cosmetic-card__badge">Equipped</span>}
-                  </span>
-                  <span className="cosmetic-card__desc">{c.description}</span>
-                  <span className={`cosmetic-card__foot${!owned && !affordable && !guest ? ' is-dim' : ''}`}>{foot}</span>
-                </button>
-              );
-            })}
-          </div>
+        {tab === 'earn' && <>
+          <p className="st-note">Every finished campaign earns Funds.{!showPaidFunds && !nativeBillingHeld ? ' Funds packs are sold in the iPhone and Android app.' : ''}</p>
+          {showAdRewards && <RewardedAdCard />}
+          <InviteFriend />
+        </>}
 
-          <h2 className="shop__section">Board Map Themes</h2>
-          <p className="shop__sub">Recolor your election map. Only you see your board — purely cosmetic.</p>
-          <div className="shop__cosmetics shop-rail">
-            {purchasableCosmetics('map_theme').map((c) => {
-              const owned = isCosmeticAvailable(c.id, unlocked);
-              const equipped = equippedTheme === c.id;
-              const affordable = funds >= c.unlockCost;
-              const foot = owned
-                ? (equipped ? 'Equipped' : 'Equip')
-                : cosmeticBusy === c.id
-                  ? 'Unlocking…'
-                  : guest
-                    ? 'Sign in to unlock'
-                    : `Unlock — ${c.unlockCost.toLocaleString()} Campaign Funds`;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`cosmetic-card cosmetic-card--theme cosmetic-card--${c.id}${equipped ? ' is-equipped' : ''}${owned ? '' : ' is-locked'}`}
-                  disabled={cosmeticBusy !== null}
-                  onClick={() => unlockOrEquipMapTheme(c)}
-                >
-                  <span className="cosmetic-card__swatch" aria-hidden="true" />
-                  <span className="cosmetic-card__name">
-                    {c.name}
-                    {equipped && <span className="cosmetic-card__badge">Equipped</span>}
-                  </span>
-                  <span className="cosmetic-card__desc">{c.description}</span>
-                  <span className={`cosmetic-card__foot${!owned && !affordable && !guest ? ' is-dim' : ''}`}>{foot}</span>
-                </button>
-              );
-            })}
-          </div>
+        {tab === 'messages' && <>
+          <p className="st-note">What your winner says on the results screen. In use: “{selectedMessagePreview.text}”</p>
+          {cosmeticMsg && <div className="st-msg">{cosmeticMsg}</div>}
+          <div className="st-filters">{MESSAGE_FILTERS.map((f) => <button key={f.id} type="button" className="btn" aria-pressed={messageFilter === f.id} onClick={() => { AudioManager.play('click'); setMessageFilter(f.id); }}>{f.label}</button>)}</div>
+          <div className="st-grid">{visibleVictoryMessages.map((m) => {
+            const owned = isVictoryMessageAvailable(m.id, unlocked);
+            return <Item key={m.id} id={m.id} on={owned && equippedVM === m.id} owned={owned} busyId={cosmeticBusy} name={m.label} text={`“${m.text}”`} cost={m.unlockCost} onClick={() => unlockOrEquipVictoryMessage(m)} />;
+          })}</div>
+        </>}
 
-          <h2 className="shop__section">Profile Banners</h2>
-          <p className="shop__sub">Show your colors on the leaderboard and your profile. Tap again to remove.</p>
-          <div className="shop__cosmetics shop-rail">
-            {purchasableCosmetics('profile_banner').map((c) => {
-              const owned = isCosmeticAvailable(c.id, unlocked);
-              const equipped = equippedBanner === c.id;
-              const affordable = funds >= c.unlockCost;
-              const foot = owned
-                ? (equipped ? 'Equipped — tap to remove' : 'Equip')
-                : cosmeticBusy === c.id
-                  ? 'Unlocking…'
-                  : guest
-                    ? 'Sign in to unlock'
-                    : `Unlock — ${c.unlockCost.toLocaleString()} Campaign Funds`;
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  className={`cosmetic-card cosmetic-card--banner${equipped ? ' is-equipped' : ''}${owned ? '' : ' is-locked'}`}
-                  disabled={cosmeticBusy !== null}
-                  onClick={() => unlockOrEquipBanner(c)}
-                >
-                  <ProfileBanner bannerId={c.id} variant="strip" className="cosmetic-card__banner-preview" />
-                  <span className="cosmetic-card__name">
-                    {c.name}
-                    {equipped && <span className="cosmetic-card__badge">Equipped</span>}
-                  </span>
-                  <span className="cosmetic-card__desc">{c.description}</span>
-                  <span className={`cosmetic-card__foot${!owned && !affordable && !guest ? ' is-dim' : ''}`}>{foot}</span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        {tab === 'cosmetics' && <>
+          <p className="st-note">Looks only. Nothing here changes how a campaign plays.</p>
+          {cosmeticMsg && <div className="st-msg">{cosmeticMsg}</div>}
+          <h2>Map themes</h2>
+          <div className="st-grid">{[{ id: 'classic', name: 'War Room', description: 'Ivory paper on a dark sea.', unlockCost: 0, category: 'map_theme' } as CosmeticDef, ...purchasableOrOwned('map_theme')].map((c) => (
+            <Item key={c.id} id={c.id} on={equippedTheme === c.id} owned={c.id === 'classic' || isCosmeticAvailable(c.id, unlocked)} busyId={cosmeticBusy} name={c.name} text={c.description} cost={c.unlockCost} onClick={() => (c.id === 'classic' ? equipMapTheme('classic') : unlockOrEquipMapTheme(c))}>
+              <i className="st-swatch" style={{ ['--neutral' as string]: themePaper(c.id) }} />
+            </Item>
+          ))}</div>
+          <h2>Profile banners</h2>
+          <div className="st-grid">{purchasableOrOwned('profile_banner').map((c) => (
+            <Item key={c.id} id={c.id} on={equippedBanner === c.id} owned={isCosmeticAvailable(c.id, unlocked)} busyId={cosmeticBusy} name={c.name} text={c.description} cost={c.unlockCost} onClick={() => unlockOrEquipBanner(c)}>
+              <ProfileBanner bannerId={c.id} variant="strip" />
+            </Item>
+          ))}</div>
+          <h2>Result card frames</h2>
+          <div className="st-grid">{purchasableOrOwned('share_frame').map((c) => (
+            <Item key={c.id} id={c.id} on={equippedFrame === c.id} owned={isCosmeticAvailable(c.id, unlocked)} busyId={cosmeticBusy} name={c.name} text={c.description} cost={c.unlockCost} onClick={() => unlockOrEquipFrame(c)} />
+          ))}</div>
+          {onOpenSeason && <button type="button" className="btn btn--line" onClick={() => { AudioManager.play('click'); onOpenSeason(); }}>More looks to earn in the Season</button>}
+        </>}
       </div>
-
-      <div className="setup__foot shop__foot">
-        <BackButton onClick={onBack} label="Back to Menu" silent />
-      </div>
-
       {renderStatsModal()}
-    </div>
+    </Screen>
   );
 }

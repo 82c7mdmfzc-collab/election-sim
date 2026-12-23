@@ -68,6 +68,8 @@ export function useSessionRestore(): void {
         hostPlayerId: gs.hostPlayerId,
       });
       syncFromPayload(gs);
+      // Others may be waiting on a clock, so go straight back to the table.
+      useGameStore.setState({ viewingGame: true });
     }
 
     restore().catch((e) => {

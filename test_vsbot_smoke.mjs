@@ -1,120 +1,53 @@
 /**
- * Smoke test: Solo flow. Verifies the menu route, game start, and that the
- * computer opponent autonomously takes its turn.
- * Run against the dev server on :5174.
+ * Solo smoke test: a guest starts a campaign, invests by tapping the map, commits,
+ * sees the round play out and reaches the next one.
+ *   npm run dev -- --port 5174   (or set ELECTOR_URL)
  */
 import puppeteer from 'puppeteer';
-
-const URL = 'http://127.0.0.1:5174';
-const log = (...a) => console.log('[smoke]', ...a);
-
-const browser = await puppeteer.launch({ headless: 'new' });
+const url = process.env.ELECTOR_URL ?? 'http://127.0.0.1:5174';
+const browser = await puppeteer.launch({ headless: true });
 try {
   const page = await browser.newPage();
+  await page.setViewport({ width: 844, height: 390 });
   const errors = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => {
-    // Ignore network resource failures (e.g. Supabase anon auth 422 before the
-    // backend is configured — the app degrades to a local guest profile).
-    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text());
-  });
-
-  await page.goto(URL, { waitUntil: 'networkidle2' });
-
-  // Signed-out fresh sessions show the game-first landing before the menu/game.
-  const continued = await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('button')].find((b) => /(Learn & Start|Start Solo|Continue as Guest)/i.test(b.textContent ?? ''));
-    if (btn) { btn.click(); return true; }
-    return false;
-  });
-  if (continued) log('continued as guest');
-
-  // First launch auto-opens the tutorial; returning sessions may already be on the menu.
-  const tutorialVisible = await page.waitForSelector('.tutorial__skip', { timeout: 2500 }).then(() => true).catch(() => false);
-  if (tutorialVisible) {
-    await page.evaluate(() => {
-      const btn = document.querySelector('.tutorial__skip');
-      if (btn instanceof HTMLButtonElement) btn.click();
-    });
-    log('tutorial skipped');
+  page.on('pageerror', (error) => errors.push(String(error)));
+  await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, guidedOnboardingDone: true })));
+  await page.goto(url, { waitUntil: 'networkidle2' });
+  await page.click('.landing__guest');
+  await page.waitForSelector('.hm-main', { visible: true });
+  await page.locator('button::-p-text(New campaign)').click();
+  await page.waitForSelector('.su-match', { visible: true });
+  await page.locator('.su-match .btn--main::-p-text(Start)').click();
+  await page.waitForSelector('.vs', { visible: true });
+  await page.click('.vs');
+  await page.waitForSelector('.commit', { visible: true });
+  // Invest through the map itself, not the store.
+  await page.waitForSelector('.vs', { hidden: true });
+  for (const state of ['OH', 'IA']) {
+    await page.waitForFunction((id) => document.querySelector(`[data-state="${id}"]`), {}, state);
+    await page.evaluate((id) => document.querySelector(`[data-state="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), state);
+    await page.waitForSelector('.act--one:not([disabled])', { visible: true });
+    await page.click('.act--one');
+    await page.click('.rl-x');
+    await page.waitForSelector('.plan', { visible: true });
   }
-
-  // A fresh onboarding launch starts a practice game immediately after the
-  // tutorial. Returning sessions may land on Home, where "Play" opens Solo setup.
-  await page.waitForSelector('.home__modes, .setup__start, .phase-btn--primary', { timeout: 10000 });
-  const alreadyInGame = await page.$('.phase-btn--primary');
-  if (!alreadyInGame) {
-    const alreadyInSolo = await page.evaluate(() => /Solo Campaign/i.test(document.body.textContent ?? ''));
-    const clickedBot = alreadyInSolo || (await page.evaluate(() => {
-      const btn = [...document.querySelectorAll('button')].find((b) => {
-        const text = (b.textContent ?? '').trim();
-        return /^Play$/i.test(text) || /^Solo$/i.test(text);
-      });
-      if (btn) { btn.click(); return true; }
-      return false;
-    }));
-    if (!clickedBot) throw new Error('Solo/Play button not found');
-    log('entered Solo setup');
-
-    // Start the game with defaults (1 medium computer opponent).
-    await page.waitForSelector('.setup__start');
-    await page.evaluate(() => {
-      const btn = [...document.querySelectorAll('button')].find((b) => /Start (Campaign|Game)/i.test(b.textContent ?? ''));
-      btn.click();
-    });
-  }
-
-  // We should now be in the GameShell PLANNING phase.
-  await page.waitForSelector('.phase-btn--primary', { timeout: 10000 });
-  log('game started (PLANNING)');
-
-  // First-run gameplay tips can overlay the footer. Dismiss them before clicking
-  // the planning CTA.
-  await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('button')].find((b) => /Got it/i.test(b.textContent ?? ''));
-    btn?.click();
-  });
-
-  // Human submits its (empty) turn → it becomes the computer opponent's turn.
-  await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('button')].find((b) => {
-      const rect = b.getBoundingClientRect();
-      return rect.width > 0 && rect.height > 0 && !b.disabled &&
-        /Hand to|Resolve Turn|Submit Turn|End Turn/i.test(b.textContent ?? '');
-    });
-    btn?.click();
-  });
-
-  // Submitting with no allocations opens a confirm dialog ("End your turn
-  // without campaigning?") — accept it.
-  const confirm = await page.waitForSelector('.confirm-dialog .btn-cta', { visible: true, timeout: 2500 });
-  if (!confirm) throw new Error('End-turn confirmation did not open');
-  await confirm.click();
-  log('human submitted; waiting for the computer opponent to play…');
-
-  // Resolution only renders after EVERY active seat submits, so its appearance
-  // proves the computer opponent autonomously allocated + submitted.
-  await page.waitForSelector('.round-resolution, .res-card, .resolution', { timeout: 12000 }).catch(async (error) => {
-    const diagnostics = await page.evaluate(() => ({
-      text: (document.body.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 800),
-      buttons: [...document.querySelectorAll('button')]
-        .filter((button) => button.getBoundingClientRect().width > 0)
-        .map((button) => (button.textContent ?? '').replace(/\s+/g, ' ').trim())
-        .filter(Boolean)
-        .slice(0, 30),
-      visibleDialogs: [...document.querySelectorAll('[role="dialog"], [role="alertdialog"]')]
-        .filter((dialog) => dialog.getBoundingClientRect().width > 0)
-        .map((dialog) => (dialog.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 240)),
-    }));
-    throw new Error(`Bot resolution timed out. UI state: ${JSON.stringify(diagnostics)}`, { cause: error });
-  });
-  log('✓ resolution reached — the computer opponent took its turn');
-
-  if (errors.length) {
-    log('page errors during run:', errors.slice(0, 5));
-    throw new Error(`${errors.length} page error(s)`);
-  }
-  log('SMOKE PASS');
+  const planned = await page.$$eval('.plan-row', (rows) => rows.length);
+  if (planned !== 2) throw new Error(`expected 2 planned moves, found ${planned}`);
+  // Most of the money is unspent, so committing must ask once before it goes through.
+  await page.click('.commit');
+  await page.waitForSelector('.commit.is-asking', { visible: true });
+  if (await page.$('.rc')) throw new Error('committed without the unspent-cash confirmation');
+  await page.click('.commit.is-asking');
+  await page.waitForSelector('.rc', { visible: true, timeout: 15000 });
+  await page.click('.rc');
+  await page.waitForSelector('.rc .commit:not([disabled])', { visible: true });
+  await page.click('.rc .commit');
+  await page.waitForFunction(() => !document.querySelector('.rc') && document.querySelector('.commit'), { timeout: 8000 });
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('election-sim-storage-v5')).state);
+  if (saved.turn !== 2 || saved.phase !== 'PLANNING') throw new Error(`expected round 2 planning, got ${saved.phase} ${saved.turn}`);
+  if (saved.rulesVersion !== 2) throw new Error('campaign is not on Rules 2.0');
+  if (errors.length) throw new Error(errors.join('\n'));
+  console.log('SMOKE PASS: guest → home → setup → invest on the map → confirm → recap → round 2');
 } finally {
   await browser.close();
 }

@@ -27,10 +27,16 @@ import {
   maxRungsFor,
   minRungsForDominance,
   rungCostFor,
+  secureLevel,
 } from './config';
 import { CANDIDATE_MAP } from './candidates';
-import { ALL_STATES } from './statesData';
+import { ALL_STATES, STATE_MAP } from './statesData';
+import { electionDay, rulesFor, secureAt } from './rules';
+import { ABILITIES, MACHINE_PAYOUTS } from './abilities';
+import { NEIGHBOURS } from './neighbours';
+import { DEBATE_PRIZE, SALE_MULT, headlineOn } from './headlines';
 import type {
+  CountStage,
   ElectoralResult,
   GameModifiers,
   GameState,
@@ -41,7 +47,9 @@ import type {
   RungMap,
   ReachSeq,
   StateGroup,
+  TurnEvent,
   TurnReport,
+  US_State,
   WalletDraw,
 } from './types';
 
@@ -134,10 +142,16 @@ export function calcNationalCost(
 // ── Entry gatekeeper ──────────────────────────────────────────────────────────
 
 /** Max rungs purchasable in a target this turn given start-of-turn count. */
-export function maxBuyableThisTurn(startRung: number, maxRungs: number, modifiers?: GameModifiers): number {
+export function maxBuyableThisTurn(
+  startRung: number,
+  maxRungs: number,
+  modifiers?: GameModifiers,
+  stateId?: string,
+): number {
+  if (stateId && modifiers?.openStates?.[stateId]) return maxRungs - startRung; // Ground Game ability
   if (startRung >= 1) return maxRungs - startRung;            // uncapped sprint
   if (modifiers?.entryCapLifted) return maxRungs - startRung; // Ground Game: no entry cap
-  return maxRungs === 16 ? 3 : 2;                             // entry cap
+  return maxRungs === 16 || (modifiers?.shortLadder && maxRungs === 12) ? 3 : 2;                             // entry cap
 }
 
 // ── Wallet split ──────────────────────────────────────────────────────────────
@@ -217,10 +231,10 @@ export function validatePurchase(
   if (rungsToBuy < 1) return { reason: 'Must buy at least 1 rung.' };
 
   if (kind === 'state') {
-    const usState = ALL_STATES.find((s) => s.id === targetId);
+    const usState = STATE_MAP[targetId];
     if (!usState) return { reason: `Unknown state: ${targetId}` };
-    const maxRungs = usState.maxRungs;
-    const cap = maxBuyableThisTurn(startRung, maxRungs, modifiers);
+    const maxRungs = secureLevel(targetId, usState.electoralVotes, modifiers);
+    const cap = maxBuyableThisTurn(startRung, maxRungs, modifiers, targetId);
     const totalAfterBuy = pendingRungs + rungsToBuy;
     if (totalAfterBuy > cap) {
       return { reason: `Entry gatekeeper: can only buy ${cap} rung(s) this turn (already queued ${pendingRungs}).` };
@@ -267,9 +281,10 @@ function stateLeaderForDominance(
   rungs: RungMap,
   reachSeq: ReachSeq,
   activePlayers: PlayerState[],
+  leadIsEnough = false,
 ): string | null {
-  const stateEV = ALL_STATES.find((s) => s.id === stateId)?.electoralVotes ?? 0;
-  const minRungs = minRungsForDominance(stateId, stateEV);
+  const stateEV = STATE_MAP[stateId]?.electoralVotes ?? 0;
+  const minRungs = leadIsEnough ? 1 : minRungsForDominance(stateId, stateEV);
   let bestPlayer: string | null = null;
   let bestRungs = minRungs - 1; // must strictly exceed minRungs-1
   let bestSeq = Infinity;
@@ -296,6 +311,7 @@ export function recomputeDominance(
   reachSeq: ReachSeq,
   players: PlayerState[],
   prevDominance: Record<string, string | null>,
+  leadIsEnough = false,
 ): Record<string, string | null> {
   const activePlayers = players.filter((p) => !p.eliminated);
   const newDominance: Record<string, string | null> = {};
@@ -306,9 +322,9 @@ export function recomputeDominance(
     for (const p of activePlayers) evCount[p.id] = 0;
 
     for (const sid of g.members) {
-      const leader = stateLeaderForDominance(sid, rungs, reachSeq, activePlayers);
+      const leader = stateLeaderForDominance(sid, rungs, reachSeq, activePlayers, leadIsEnough);
       if (leader) {
-        const stateEv = ALL_STATES.find((s) => s.id === sid)?.electoralVotes ?? 0;
+        const stateEv = STATE_MAP[sid]?.electoralVotes ?? 0;
         evCount[leader] = (evCount[leader] ?? 0) + stateEv;
       }
     }
@@ -346,15 +362,16 @@ export function groupDominanceProgress(
   rungs: RungMap,
   reachSeq: ReachSeq,
   players: PlayerState[],
+  leadIsEnough = false,
 ): { evByPlayer: Record<string, number>; totalEV: number; threshold: number } {
   const activePlayers = players.filter((p) => !p.eliminated);
   const evByPlayer: Record<string, number> = {};
   for (const p of activePlayers) evByPlayer[p.id] = 0;
 
   for (const sid of group.members) {
-    const leader = stateLeaderForDominance(sid, rungs, reachSeq, activePlayers);
+    const leader = stateLeaderForDominance(sid, rungs, reachSeq, activePlayers, leadIsEnough);
     if (leader) {
-      const ev = ALL_STATES.find((s) => s.id === sid)?.electoralVotes ?? 0;
+      const ev = STATE_MAP[sid]?.electoralVotes ?? 0;
       evByPlayer[leader] = (evByPlayer[leader] ?? 0) + ev;
     }
   }
@@ -387,7 +404,8 @@ export function payTurnIncome(
     if (!dom) continue;
     const player = players.find((p) => p.id === dom);
     if (player && !player.eliminated) {
-      const payout = Math.round(g.bonusPayout * coalitionMult * (1 + (player.payoutModifiers[g.id] ?? 0)));
+      const boost = modifiers?.coalitionBoost?.[g.id] ?? 1; // headline payday
+      const payout = Math.round(g.bonusPayout * coalitionMult * boost * (1 + (player.payoutModifiers[g.id] ?? 0)));
       player.groupWallets[g.id] = (player.groupWallets[g.id] ?? 0) + payout;
     }
   }
@@ -429,53 +447,203 @@ export function payTurnIncome(
  * Note: the 3-rung rule only gates State Group dominance, NOT the EV tally.
  */
 export function tallyElectoralVotes(state: GameState): ElectoralResult {
-  const { players, rungs, reachSeq, securedBy } = state;
-  const activePlayers = players.filter((p) => !p.eliminated);
+  const rules = rulesFor(state);
+  const activePlayers = state.players.filter((p) => !p.eliminated);
+  const { evByPlayer, stateLeaders } = countVotes(state, activePlayers, rules.votesNeedCarry);
 
+  const threshold = state.modifiers?.winThreshold ?? WIN_THRESHOLD; // Landslide Line
+  let winner: string | null = null;
+  if (rules.version === 1) {
+    // v1: first seat at the line (kept exactly for matches started before 2.0).
+    winner = activePlayers.find((p) => (evByPlayer[p.id] ?? 0) >= threshold)?.id ?? null;
+  } else {
+    const ranked = rankPlayers(state, activePlayers, evByPlayer, stateLeaders).order;
+    if (ranked[0] && (evByPlayer[ranked[0]] ?? 0) >= threshold) winner = ranked[0];
+  }
+  return { evByPlayer, stateLeaders, winner };
+}
+
+/** Who takes each state among `active`, and the electoral votes that gives them. */
+function countVotes(
+  state: GameState,
+  active: PlayerState[],
+  needCarry: boolean,
+): { evByPlayer: Record<string, number>; stateLeaders: Record<string, string | null> } {
+  const activeIds = new Set(active.map((p) => p.id));
   const evByPlayer: Record<string, number> = {};
-  for (const p of activePlayers) evByPlayer[p.id] = 0;
-
+  for (const p of active) evByPlayer[p.id] = 0;
   const stateLeaders: Record<string, string | null> = {};
 
   for (const usState of ALL_STATES) {
     const sid = usState.id;
-    const locked = securedBy[sid];
-
-    if (locked != null && !players.find((p) => p.id === locked)?.eliminated) {
-      stateLeaders[sid] = locked;
-      evByPlayer[locked] = (evByPlayer[locked] ?? 0) + usState.electoralVotes;
-      continue;
-    }
-
-    // Find the leader among active players
+    const locked = state.securedBy[sid] ?? state.calledStates?.[sid];
     let leader: string | null = null;
-    let leaderRungs = 0;
-    let leaderSeq = Infinity;
-
-    for (const p of activePlayers) {
-      const r = rungs[sid]?.[p.id] ?? 0;
-      const seq = reachSeq[sid]?.[p.id] ?? 0;
-      if (r > leaderRungs || (r === leaderRungs && r > 0 && seq < leaderSeq)) {
-        leader = p.id;
-        leaderRungs = r;
-        leaderSeq = seq;
+    if (locked != null && activeIds.has(locked)) {
+      leader = locked;
+    } else {
+      const min = needCarry ? minRungsForDominance(sid, usState.electoralVotes) : 1;
+      let leaderRungs = 0;
+      let leaderSeq = Infinity;
+      for (const p of active) {
+        const r = state.rungs[sid]?.[p.id] ?? 0;
+        if (r < min) continue;
+        const seq = state.reachSeq[sid]?.[p.id] ?? 0;
+        if (r > leaderRungs || (r === leaderRungs && seq < leaderSeq)) {
+          leader = p.id;
+          leaderRungs = r;
+          leaderSeq = seq;
+        } else if (r === leaderRungs && seq === leaderSeq) {
+          leader = null; // dead heat, reached in the same round: nobody takes it
+        }
       }
     }
-
     stateLeaders[sid] = leader;
-    if (leader) evByPlayer[leader] = (evByPlayer[leader] ?? 0) + usState.electoralVotes;
+    if (leader) evByPlayer[leader] += usState.electoralVotes;
   }
+  return { evByPlayer, stateLeaders };
+}
 
-  const threshold = state.modifiers?.winThreshold ?? WIN_THRESHOLD; // Landslide Line
-  let winner: string | null = null;
-  for (const p of activePlayers) {
-    if ((evByPlayer[p.id] ?? 0) >= threshold) {
-      winner = p.id;
-      break;
+/**
+ * Order players best to worst: votes, then states taken, then total influence in
+ * them, then who reached this vote total first, then a draw from the match seed.
+ * Seat order never matters.
+ */
+function rankPlayers(
+  state: GameState,
+  active: PlayerState[],
+  evByPlayer: Record<string, number>,
+  stateLeaders: Record<string, string | null>,
+): { order: string[]; tiebreak?: ElectoralResult['tiebreak'] } {
+  const facts = active.map((p) => {
+    let states = 0;
+    let influence = 0;
+    for (const s of ALL_STATES) {
+      if (stateLeaders[s.id] !== p.id) continue;
+      states++;
+      influence += state.rungs[s.id]?.[p.id] ?? 0;
+    }
+    let draw = (state.matchSeed ?? 1) | 0;
+    for (let i = 0; i < p.id.length; i++) draw = Math.imul(draw ^ p.id.charCodeAt(i), 16777619);
+    return {
+      id: p.id,
+      ev: evByPlayer[p.id] ?? 0,
+      keys: [states, influence, -(state.evReached?.[p.id]?.round ?? 999), draw >>> 0],
+    };
+  });
+  const reasons = ['states', 'influence', 'earliest', 'draw'] as const;
+  facts.sort((a, b) => {
+    if (a.ev !== b.ev) return b.ev - a.ev;
+    const k = a.keys.findIndex((v, i) => v !== b.keys[i]);
+    return k < 0 ? 0 : b.keys[k] - a.keys[k];
+  });
+  let tiebreak: ElectoralResult['tiebreak'];
+  if (facts.length > 1 && facts[0].ev === facts[1].ev) {
+    const k = facts[0].keys.findIndex((v, i) => v !== facts[1].keys[i]);
+    tiebreak = reasons[Math.max(0, k)];
+  }
+  return { order: facts.map((f) => f.id), tiebreak };
+}
+
+/**
+ * The full count (Rules 2.0). Leaders take every state. If nobody has the votes
+ * and three or more campaigns remain, last place drops out and each of their
+ * states passes to the next campaign there; repeat. Always returns a winner.
+ */
+export function fullCount(state: GameState): ElectoralResult {
+  const threshold = state.modifiers?.winThreshold ?? WIN_THRESHOLD;
+  let active = state.players.filter((p) => !p.eliminated);
+  const stages: CountStage[] = [];
+  for (;;) {
+    const { evByPlayer, stateLeaders } = countVotes(state, active, false);
+    if (rulesFor(state).unclaimedFollow) followNeighbours(evByPlayer, stateLeaders);
+    const { order, tiebreak } = rankPlayers(state, active, evByPlayer, stateLeaders);
+    const top = order[0];
+    const reached = top != null && evByPlayer[top] >= threshold;
+    if (reached || active.length <= 2) {
+      stages.push({ evByPlayer, stateLeaders });
+      return {
+        evByPlayer, stateLeaders, stages, winner: top ?? null,
+        decidedBy: tiebreak ? 'tiebreak' : !reached ? 'plurality' : stages.length > 1 ? 'transfer' : 'majority',
+        ...(tiebreak ? { tiebreak } : {}),
+      };
+    }
+    const eliminated = order[order.length - 1];
+    stages.push({ evByPlayer, stateLeaders, eliminated });
+    active = active.filter((p) => p.id !== eliminated);
+  }
+}
+
+/**
+ * States nobody invested in go to whoever took most electoral votes in the states
+ * around them, working outward one ring at a time. An even split stays uncalled
+ * until a later ring settles it. Mutates both arguments.
+ */
+export function followNeighbours(
+  evByPlayer: Record<string, number>,
+  stateLeaders: Record<string, string | null>,
+): string[] {
+  const followed: string[] = [];
+  for (;;) {
+    const wave: [US_State, string][] = [];
+    for (const s of ALL_STATES) {
+      if (stateLeaders[s.id]) continue;
+      const pull: Record<string, number> = {};
+      for (const n of NEIGHBOURS[s.id] ?? []) {
+        const owner = stateLeaders[n];
+        if (owner) pull[owner] = (pull[owner] ?? 0) + EV_BY_STATE[n];
+      }
+      const ranked = Object.entries(pull).sort((a, b) => b[1] - a[1]);
+      if (ranked.length > 0 && ranked[0][1] !== ranked[1]?.[1]) wave.push([s, ranked[0][0]]);
+    }
+    if (wave.length === 0) return followed;
+    for (const [s, owner] of wave) {
+      stateLeaders[s.id] = owner;
+      evByPlayer[owner] = (evByPlayer[owner] ?? 0) + s.electoralVotes;
+      followed.push(s.id);
     }
   }
+}
 
-  return { evByPlayer, stateLeaders, winner };
+const EV_BY_STATE: Record<string, number> = Object.fromEntries(ALL_STATES.map((s) => [s.id, s.electoralVotes]));
+
+/** This round's rule modifiers: the match's own plus any headline in force. */
+export function roundModifiers(state: GameState): GameModifiers | undefined {
+  const base = rulesFor(state).shortLadder ? { ...state.modifiers, shortLadder: true } : state.modifiers;
+  const h = headlineOn(state, state.turn);
+  if (!h || h.kind === 'debate') return base;
+  if (h.kind === 'payday') return { ...base, coalitionBoost: { [h.targetId]: 2 } };
+  const mults: Record<string, number> = {};
+  for (const sid of STATE_GROUPS.find((g) => g.id === h.targetId)?.members ?? []) mults[sid] = SALE_MULT;
+  return { ...base, stateCostMults: mults };
+}
+
+// ── Rules 2.0 actions ─────────────────────────────────────────────────────────
+
+/** The rival with most influence in a state, or null. */
+export function topRival(state: GameState, stateId: string, playerId: string): string | null {
+  let best: string | null = null;
+  let most = 0;
+  for (const p of state.players) {
+    if (p.eliminated || p.id === playerId) continue;
+    const r = state.rungs[stateId]?.[p.id] ?? 0;
+    if (r > most) { best = p.id; most = r; }
+  }
+  return best;
+}
+
+/** Wallet movements for Machine Politics: reserves out, cash in (negative = received). */
+export function machineDraw(state: GameState, player: PlayerState): WalletDraw[] {
+  const draw: WalletDraw[] = [];
+  let cash = 0;
+  for (const g of STATE_GROUPS) {
+    const held = player.groupWallets[g.id] ?? 0;
+    if (held > 0) { draw.push({ wallet: g.id, amount: held }); cash += held; }
+    if (state.stateGroupDominance[g.id] === player.id) {
+      cash += Math.round(g.bonusPayout * MACHINE_PAYOUTS * rulesFor(state).coalitionMult * (1 + (player.payoutModifiers[g.id] ?? 0)));
+    }
+  }
+  draw.push({ wallet: 'NATIONAL', amount: -cash });
+  return draw;
 }
 
 // ── Turn resolution ───────────────────────────────────────────────────────────
@@ -493,6 +661,7 @@ export function resolveTurn(
   state: GameState,
   purchasesByPlayer: Record<string, PendingPurchase[]>,
 ): { state: GameState; report: TurnReport } {
+  if (rulesFor(state).version === 2) return resolveTurnV2(state, purchasesByPlayer);
   const clashedStates: string[] = [];
   const clashedNational: string[] = [];
   const newlySecured: TurnReport['newlySecured'] = [];
@@ -670,6 +839,192 @@ export function resolveTurn(
   };
 }
 
+/**
+ * Rules 2.0 round resolution. Order: actions, purchases, Hold the Line, collisions
+ * (part refunded), securing, October Surprise, coalitions, income, headline prize.
+ * Produces an ordered event list that the recap plays back.
+ */
+function resolveTurnV2(
+  state: GameState,
+  purchasesByPlayer: Record<string, PendingPurchase[]>,
+): { state: GameState; report: TurnReport } {
+  const rules = rulesFor(state);
+  const players = clonePlayers(state.players);
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const rungs = cloneRungMap(state.rungs);
+  const natRungs = cloneNatRungMap(state.natRungs);
+  const reachSeq = cloneSeq(state.reachSeq);
+  const natReachSeq = cloneNatSeq(state.natReachSeq);
+  const securedBy = { ...state.securedBy };
+  const natSecuredBy = { ...state.natSecuredBy };
+  const abilityUsed = { ...state.abilityUsed };
+  const events: TurnEvent[] = [];
+  const clashedStates: string[] = [];
+  const clashedNational: string[] = [];
+  const newlySecured: TurnReport['newlySecured'] = [];
+  const seq = state.seqCounter + 1; // everyone moves at once, so a round shares one stamp
+
+  const active = players.filter((p) => !p.eliminated);
+  const plans = active.map((p) => ({ player: p, items: purchasesByPlayer[p.id] ?? [] }));
+  const before = countVotes(state, active, rules.votesNeedCarry).stateLeaders;
+
+  const giveBack = (player: PlayerState, items: PendingPurchase[]): { refund: number; lost: number } => {
+    let refund = 0;
+    let paid = 0;
+    for (const item of items) for (const d of item.walletDraw) {
+      const back = Math.floor(d.amount * rules.clashRefund);
+      paid += d.amount;
+      refund += back;
+      if (d.wallet === 'NATIONAL') player.nationalCash += back;
+      else player.groupWallets[d.wallet] = (player.groupWallets[d.wallet] ?? 0) + back;
+    }
+    return { refund, lost: paid - refund };
+  };
+
+  // 1. Pay for everything and declare abilities.
+  const holds: Record<string, string[]> = {};
+  const passage: Record<string, string> = {};
+  for (const { player, items } of plans) {
+    for (const item of items) {
+      applyWalletDraw(player, item.walletDraw);
+      if (item.kind !== 'ability') continue;
+      abilityUsed[player.id] = true;
+      events.push({ type: 'ability', playerId: player.id, targetId: item.targetId });
+      const kind = ABILITIES[player.candidateId]?.archetype;
+      if (kind === 'hold') (holds[item.targetId] ??= []).push(player.id);
+      if (kind === 'passage') passage[player.id] = item.targetId;
+    }
+  }
+
+  // 2. Influence, by target.
+  const settle = (
+    national: boolean,
+    targetId: string,
+    maxRungs: number,
+    board: RungMap,
+    seqs: ReachSeq,
+    secured: Record<string, string | null>,
+  ) => {
+    let entries = plans
+      .map(({ player, items }) => {
+        const bought = items.filter((i) => i.kind === (national ? 'national' : 'state') && i.targetId === targetId);
+        const from = board[targetId]?.[player.id] ?? 0;
+        return { player, bought, from, to: from + bought.reduce((a, i) => a + i.rungs, 0) };
+      })
+      .filter((e) => e.bought.length > 0);
+    if (entries.length === 0) return;
+
+    const holder = !national && holds[targetId]?.length === 1 ? holds[targetId][0] : null;
+    if (holder) {
+      for (const e of entries.filter((x) => x.player.id !== holder)) {
+        const { refund } = giveBack(e.player, e.bought);
+        events.push({ type: 'blocked', playerId: e.player.id, byId: holder, targetId, refund });
+      }
+      entries = entries.filter((x) => x.player.id === holder);
+    }
+
+    const levels = new Map<number, typeof entries>();
+    for (const e of entries) levels.set(e.to, [...(levels.get(e.to) ?? []), e]);
+    for (const group of levels.values()) {
+      const protectedOnes = national ? [] : group.filter((e) => passage[e.player.id] === targetId);
+      // Only a tie for the lead collides; campaigns level with each other behind
+      // someone else both keep what they paid for.
+      const top = Math.max(...active.map((p) => entries.find((e) => e.player === p)?.to ?? board[targetId]?.[p.id] ?? 0));
+      const bounced = group.length < 2 || group[0].to < top ? [] : protectedOnes.length === 1 ? group.filter((e) => e !== protectedOnes[0]) : group;
+      if (bounced.length > 0) {
+        let refund = 0;
+        let lost = 0;
+        for (const e of bounced) {
+          const back = giveBack(e.player, e.bought);
+          refund += back.refund;
+          lost += back.lost;
+          e.to = e.from;
+        }
+        (national ? clashedNational : clashedStates).push(targetId);
+        events.push({ type: 'clash', targetId, national, playerIds: group.map((e) => e.player.id), refund, lost });
+      }
+      for (const e of group) {
+        if (e.to === e.from) continue;
+        (board[targetId] ??= {})[e.player.id] = e.to;
+        (seqs[targetId] ??= {})[e.player.id] = seq;
+        events.push({
+          type: 'gain', playerId: e.player.id, targetId, national, from: e.from, to: e.to,
+          cost: e.bought.reduce((a, i) => a + i.cost, 0),
+        });
+        if (e.to >= maxRungs) {
+          secured[targetId] = e.player.id;
+          newlySecured.push({ kind: national ? 'national' : 'state', targetId, playerId: e.player.id });
+          events.push({ type: 'secure', playerId: e.player.id, targetId, national });
+        }
+      }
+    }
+  };
+  for (const s of ALL_STATES) settle(false, s.id, secureAt(state, s), rungs, reachSeq, securedBy);
+  for (const g of NATIONAL_GROUPS) settle(true, g.id, g.maxRungs, natRungs, natReachSeq, natSecuredBy);
+
+  if (state.modifiers?.octoberSurprise && state.turn >= 3) {
+    applyOctoberSurprise(rungs, reachSeq, securedBy, players);
+  }
+
+  // 3. Coalitions and income.
+  const dominance = recomputeDominance(rungs, reachSeq, players, state.stateGroupDominance, !rules.coalitionNeedsCarry);
+  for (const g of STATE_GROUPS) {
+    const from = state.stateGroupDominance[g.id] ?? null;
+    if (from !== dominance[g.id]) events.push({ type: 'coalition', groupId: g.id, from, to: dominance[g.id] });
+  }
+  const cashBefore = Object.fromEntries(players.map((p) => [p.id, p.nationalCash]));
+  const mods = roundModifiers(state);
+  payTurnIncome(players, dominance, natRungs, natReachSeq, {
+    ...mods, incomeMult: (mods?.incomeMult ?? 1) * rules.incomeMult,
+    coalitionPayoutMult: (mods?.coalitionPayoutMult ?? 1) * rules.coalitionMult,
+    nationalBonusMult: (mods?.nationalBonusMult ?? 1) * rules.networkMult,
+  });
+
+  const next: GameState = {
+    ...state, seqCounter: seq, players, rungs, natRungs, reachSeq, natReachSeq,
+    securedBy, natSecuredBy, stateGroupDominance: dominance, abilityUsed,
+  };
+
+  // 4. Votes after the round: flips, debate prize, tiebreak record, early finish.
+  const { evByPlayer, stateLeaders } = countVotes(next, active, rules.votesNeedCarry);
+  for (const s of ALL_STATES) {
+    const to = stateLeaders[s.id];
+    if (to && to !== before[s.id]) events.push({ type: 'flip', targetId: s.id, from: before[s.id], to, ev: s.electoralVotes });
+  }
+  const headline = headlineOn(state, state.turn);
+  const prizeTo = headline?.kind === 'debate' ? stateLeaders[headline.targetId] : null;
+  if (headline && prizeTo) {
+    byId.get(prizeTo)!.nationalCash += DEBATE_PRIZE;
+    events.push({ type: 'headline', playerId: prizeTo, targetId: headline.targetId, amount: DEBATE_PRIZE });
+  }
+  next.evReached = Object.fromEntries(active.map((p) => {
+    const prev = state.evReached?.[p.id];
+    const ev = evByPlayer[p.id];
+    return [p.id, prev?.ev === ev ? prev : { ev, round: state.turn }];
+  }));
+  next.history = [...(state.history ?? []), {
+    round: state.turn, ev: evByPlayer,
+    flips: ALL_STATES.filter((s) => stateLeaders[s.id] && stateLeaders[s.id] !== before[s.id]).map((s) => [s.id, stateLeaders[s.id]!] as [string, string]),
+  }];
+  if (rules.clinch) {
+    const line = state.modifiers?.winThreshold ?? WIN_THRESHOLD;
+    const safe: Record<string, number> = {};
+    for (const s of ALL_STATES) {
+      const owner = securedBy[s.id];
+      if (owner) safe[owner] = (safe[owner] ?? 0) + s.electoralVotes;
+    }
+    if (active.some((p) => (safe[p.id] ?? 0) >= Math.max(line, WIN_THRESHOLD))) next.electionScheduled = true;
+  }
+
+  return {
+    state: next,
+    report: {
+      clashedStates, clashedNational, newlySecured, events,
+      incomeByPlayer: Object.fromEntries(players.map((p) => [p.id, p.nationalCash - cashBefore[p.id]])),
+    },
+  };
+}
+
 // ── Election ──────────────────────────────────────────────────────────────────
 
 /**
@@ -677,6 +1032,8 @@ export function resolveTurn(
  * Pass rng = Math.random in production; deterministic fn in tests.
  */
 export function rollElection(state: GameState, rng: () => number = Math.random): boolean {
+  const day = electionDay(state);
+  if (day != null) return state.turn >= day;
   const prob = electionProbability(state.turn, state.hungColleges, state.modifiers?.electionStartTurn);
   return prob > 0 && rng() < prob;
 }
@@ -739,7 +1096,7 @@ export interface ElectionOutcome {
   type: 'winner' | 'hung' | 'elimination';
   result: ElectoralResult;
   eliminatedId?: string;
-  /** Updated state after elimination (Power Vacuum + recomputeDominance). */
+  /** Updated state after elimination (Power Vacuum + recomputeDominance), or for an extra round. */
   nextState?: GameState;
 }
 
@@ -748,6 +1105,38 @@ export interface ElectionOutcome {
  * updated game state after the Power Vacuum wipe.
  */
 export function resolveElection(state: GameState): ElectionOutcome {
+  const rules = rulesFor(state);
+  if (rules.version === 2) {
+    if (rules.finish === 'count') return { type: 'winner', result: fullCount(state) };
+    const outright = tallyElectoralVotes(state);
+    if (outright.winner) return { type: 'winner', result: { ...outright, decidedBy: 'majority' } };
+    const extra = state.extraRounds ?? 0;
+    if (rules.finish === 'battleground') {
+      if (extra >= 1) return { type: 'winner', result: fullCount(state) };
+      const calledStates: Record<string, string> = {};
+      for (const [sid, owner] of Object.entries(outright.stateLeaders)) if (owner) calledStates[sid] = owner;
+      return {
+        type: 'hung', result: outright,
+        nextState: { ...state, extraRounds: 1, calledStates, hungColleges: state.hungColleges + 1, electionScheduled: false },
+      };
+    }
+    const remaining = state.players.filter((p) => !p.eliminated);
+    if (remaining.length <= 2) {
+      if (extra >= rules.runoffRounds) {
+        const { order, tiebreak } = rankPlayers(state, remaining, outright.evByPlayer, outright.stateLeaders);
+        return {
+          type: 'winner',
+          result: { ...outright, winner: order[0], decidedBy: tiebreak ? 'tiebreak' : 'plurality', ...(tiebreak ? { tiebreak } : {}) },
+        };
+      }
+      return {
+        type: 'hung', result: outright,
+        nextState: { ...state, extraRounds: extra + 1, hungColleges: state.hungColleges + 1, electionScheduled: false },
+      };
+    }
+    // Plurality with three or more: fall through to the elimination below.
+    state = { ...state, extraRounds: extra + 1 };
+  }
   const result = tallyElectoralVotes(state);
 
   if (result.winner) {

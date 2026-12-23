@@ -139,17 +139,19 @@ Deno.serve(async (req: Request) => {
         row.game_state as WaitingLobbyState,
         Date.now(),
         normalizeTurnTimeLimit(turnTimeLimitSec),
+        crypto.getRandomValues(new Uint32Array(1))[0],
       );
       if (!next) return json({ error: 'invalid waiting lobby' }, 400, cors);
 
       // ── Modifier roll (server-authoritative so all seats get the same twist) ──
       // Crazy Mode (opt-in, until Aug 20) guarantees 2 distinct modifiers; every
-      // other online game has the standard 40% chance of one. Cutoff enforced here,
+      // online game under the original rules has a 40% chance of one. Rules 2.0 matches
+      // vary through announced headlines instead, so they roll none. Cutoff enforced here,
       // not just by hiding the client toggle.
       const crazy = row.crazy_mode === true && isCrazyModeAvailable(Date.now());
       const modifierIds = crazy
         ? rollModifierIds(2, [], Math.random)
-        : (rollHitsChance(Math.random) ? rollModifierIds(1, [], Math.random) : []);
+        : (next.rulesVersion !== 2 && rollHitsChance(Math.random) ? rollModifierIds(1, [], Math.random) : []);
       applyRolledModifiers(next, modifierIds);
 
       const { data: updated, error: updErr } = await admin

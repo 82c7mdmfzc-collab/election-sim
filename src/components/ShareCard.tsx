@@ -12,7 +12,7 @@
  * Colors come from an optional `theme` palette (the share-frame cosmetic); the
  * default palette is the classic navy/gold so existing output is unchanged.
  */
-import { geoStatePaths } from '../utils/usMapGeo';
+import { MAP_H, MAP_W, SHAPES } from '../board/mapData';
 
 export const SHARE_CARD_W = 1200;
 export const SHARE_CARD_H = 630;
@@ -154,13 +154,13 @@ export function ShareCard({
   runnerUpEV,
 }: ShareCardProps) {
   const L = LAYOUTS[variant];
-  const paths = geoStatePaths(L.mapW, L.mapH);
+  const scale = Math.min(L.mapW / MAP_W, L.mapH / MAP_H);
   const cx = L.w / 2;
   const messageLines = message ? wrapSvgText(`"${message}"`, L.messageWidth, L.messageLines) : [];
   const stats = winnerName
     ? [
         `${Math.max(0, marginOver270 ?? winnerEV - 270)} over 270`,
-        securedStates != null ? `${securedStates} states called` : null,
+        securedStates != null ? `${securedStates} states secured` : null,
         coalitions != null ? `${coalitions} coalitions` : null,
         runnerUpEV != null ? `Runner-up ${runnerUpEV} EV` : null,
       ].filter(Boolean).join(' · ')
@@ -211,14 +211,14 @@ export function ShareCard({
       </text>
 
       {/* Map */}
-      <g transform={`translate(${L.mapX}, ${L.mapY})`}>
-        {paths.map((p) => (
+      <g transform={`translate(${L.mapX + (L.mapW - MAP_W * scale) / 2}, ${L.mapY + (L.mapH - MAP_H * scale) / 2}) scale(${scale})`}>
+        {Object.entries(SHAPES).map(([id, shape]) => (
           <path
-            key={p.stateId}
-            d={p.d}
-            fill={stateColors[p.stateId] ?? theme.neutral}
+            key={id}
+            d={shape.d}
+            fill={stateColors[id] ?? theme.neutral}
             stroke={theme.bg}
-            strokeWidth={0.6}
+            strokeWidth={1}
           />
         ))}
       </g>

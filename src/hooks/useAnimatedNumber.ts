@@ -10,9 +10,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-const prefersReducedMotion = () =>
-  typeof window !== 'undefined' &&
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+import { motionReduced } from '../utils/appearance';
 
 export function useAnimatedNumber(target: number, durationMs = 400): number {
   const [display, setDisplay] = useState(target);
@@ -22,7 +20,7 @@ export function useAnimatedNumber(target: number, durationMs = 400): number {
   useEffect(() => {
     // No animation when reduced motion is requested or duration is zero — the
     // render below returns `target` directly, so no state update is needed.
-    if (prefersReducedMotion() || durationMs <= 0) {
+    if (motionReduced() || durationMs <= 0) {
       fromRef.current = target;
       return;
     }
@@ -52,6 +50,6 @@ export function useAnimatedNumber(target: number, durationMs = 400): number {
     };
   }, [target, durationMs]);
 
-  if (prefersReducedMotion() || durationMs <= 0) return target;
+  if (motionReduced() || durationMs <= 0) return target;
   return Math.round(display);
 }

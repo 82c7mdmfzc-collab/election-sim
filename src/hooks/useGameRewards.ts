@@ -96,7 +96,7 @@ export function useGameRewards(): void {
     // applyGameResult path below — no separate economy wiring.
     if (s.isDailyChallenge && !dailyChallengeRecorded.has(gameId)) {
       dailyChallengeRecorded.add(gameId);
-      const dateKey = dailyDateKey();
+      const dateKey = s.dailyChallengeDate ?? dailyDateKey();
       const local = recordDailyChallengeResult(dateKey, won, electoralVotes);
       track('daily_challenge_completed', {
         game_id: gameId,

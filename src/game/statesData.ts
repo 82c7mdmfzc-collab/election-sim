@@ -84,6 +84,8 @@ export const ALL_STATES: readonly US_State[] = RAW_STATES.map((s) => ({
   maxRungs: maxRungsFor(s.id, s.electoralVotes),
 }));
 
+export const STATE_MAP: Record<string, US_State> = Object.fromEntries(ALL_STATES.map((s) => [s.id, s]));
+
 // ── EV integrity guard ────────────────────────────────────────────────────────
 const _evTotal = ALL_STATES.reduce((sum, s) => sum + s.electoralVotes, 0);
 if (_evTotal !== 538) {

@@ -127,8 +127,8 @@ const RAW_NATIONAL: Array<Omit<NationalGroup, 'maxRungs'>> = [
   { id: 'Gun Lobby',        turnBonus: 30, rungCost: 55 },
   { id: 'Youth Vote',       turnBonus: 30, rungCost: 55 },
   { id: 'Big Conservative', turnBonus: 50, rungCost: 90 },
-  { id: 'Environmental',    turnBonus: 50, rungCost: 90, label: 'Labour and Environment' },
-  { id: "Women's Vote",     turnBonus: 40, rungCost: 80, label: 'Womens Movement' },
+  { id: 'Environmental',    turnBonus: 50, rungCost: 90, label: 'Labor and Environment' },
+  { id: "Women's Vote",     turnBonus: 40, rungCost: 80, label: "Women's Movement" },
 ];
 
 export const NATIONAL_GROUPS: NationalGroup[] = RAW_NATIONAL.map((g) => ({
@@ -160,6 +160,12 @@ export function maxRungsFor(stateId: string, ev: number): 8 | 12 | 16 {
   return 12;
 }
 
+/** Influence that secures a state for good. Rules 2.0 uses shorter ladders. */
+export function secureLevel(stateId: string, ev: number, modifiers?: GameModifiers): number {
+  if (!modifiers?.shortLadder) return maxRungsFor(stateId, ev);
+  return MEGASTATE_IDS.has(stateId) ? 12 : ev <= 6 ? 6 : 8;
+}
+
 /** Minimum rungs a player needs in a state to contribute EVs toward State Group dominance. */
 export function minRungsForDominance(stateId: string, ev: number): 3 | 4 | 5 {
   if (MEGASTATE_IDS.has(stateId)) return 5;
@@ -174,16 +180,17 @@ export function rungCostFor(
   affinityDiscount: number, // 0–<1
   modifiers?: GameModifiers,
 ): number {
-  const isBoss = BOSS_RUNG_IDS.has(stateId) && rungIndex === maxRungsFor(stateId, 0);
+  const isBoss = BOSS_RUNG_IDS.has(stateId) && rungIndex === secureLevel(stateId, 99, modifiers);
   const multiplier = isBoss ? BOSS_RUNG_MULTIPLIER : 1.0;
   // Modifier cost multiplier: megastates and the rest scale independently
   // (Megastate Fire Sale / Grassroots). Absent modifiers → ×1 (unchanged).
   const modMult = MEGASTATE_IDS.has(stateId)
     ? (modifiers?.megastateCostMult ?? 1)
     : (modifiers?.nonMegastateCostMult ?? 1);
+  const roundMult = modifiers?.stateCostMults?.[stateId] ?? 1; // headline sale, Rally
   // Round to whole $1k units so discounts (e.g. ×0.85) never leak floating-point
   // dust into wallet/nationalCash balances (the 249999.999999997 bug).
-  return Math.max(10, Math.round(baseCampaignCost * multiplier * modMult * (1 - affinityDiscount)));
+  return Math.max(10, Math.round(baseCampaignCost * multiplier * modMult * roundMult * (1 - affinityDiscount)));
 }
 
 // ── Election probability ──────────────────────────────────────────────────────

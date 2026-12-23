@@ -27,6 +27,15 @@ const FILES = [
   'statesData.ts',
   'engine.ts',
   'bot.ts',
+  'botV2.ts',
+  'personalities.ts',
+  'abilities.ts',
+  'rules.ts',
+  'candidateRules.ts',
+  'campaign.ts',
+  'plan.ts',
+  'headlines.ts',
+  'neighbours.ts',
   'lobbySecurity.ts',
   'resolveLobbyTurn.ts',
   'advanceLobbyPhase.ts',
@@ -47,6 +56,14 @@ function addTsExtensions(code) {
       return `${kw}${quote}${spec}.ts${quote}`;
     },
   );
+}
+
+// Every relative import must itself be vendored, or the function fails to boot.
+for (const file of FILES) {
+  const code = readFileSync(join(srcDir, file), 'utf8');
+  for (const [, spec] of code.matchAll(/from\s+['"]\.\/([^'"]+)['"]/g)) {
+    if (!FILES.includes(`${spec}.ts`)) { console.error(`✗ ${file} imports ./${spec}, which is not in FILES`); process.exit(1); }
+  }
 }
 
 let count = 0;

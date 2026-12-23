@@ -3,8 +3,7 @@
  *
  * Reads the get_leaderboard RPC (game/leaderboard). Boards: All-Time wins, last
  * 30 days, last 7 days, best win streak. Highlights the signed-in player's row and
- * pins a "You #N" footer when they rank outside the visible top. Built on the
- * `.setup native-screen` shell so it inherits the landscape / safe-area layout.
+ * pins a "You #N" footer when they rank outside the visible top.
  */
 
 import { useEffect, useState } from 'react';
@@ -14,7 +13,7 @@ import { ProfileBanner } from './ProfileBanner';
 import { Avatar } from './Avatar';
 import { avatarImageUrl } from '../game/avatars';
 import { MedalIcon } from './icons';
-import { BackButton } from './BackButton';
+import { Screen } from '../ui/Screen';
 import {
   fetchLeaderboardRemote,
   BOARD_META,
@@ -39,7 +38,7 @@ function RankBadge({ rank }: { rank: number }) {
     </span>
   );
 }
-const DAILY_META = { label: 'Today', sub: 'Daily Race ranking', unit: 'EV' };
+const DAILY_META = { label: 'Today', sub: 'Daily Race ranking', unit: 'votes' };
 
 function LeaderboardName({ name, avatar, isMe }: { name: string; avatar: string; isMe: boolean }) {
   const showYou = isMe && name.trim().toLowerCase() !== 'you';
@@ -105,29 +104,13 @@ export function Leaderboard({ onBack }: { onBack: () => void }) {
     : data?.rows.some((r) => r.isMe) ?? false;
 
   return (
-    <div className="setup native-screen leaderboard">
-      <div className="setup__header">
-        <h1 className="setup__title">Ranks</h1>
-        <p className="setup__sub">Global leaderboard</p>
-      </div>
-
-      <div className="lb-tabs" role="tablist" aria-label="Leaderboard boards">
+    <Screen title="World ranks" onBack={onBack} className="ca" right={<span className="st-note">{meta.sub}</span>}>
+      <nav className="ca-nav" aria-label="Rankings">
         {BOARDS.map((b) => (
-          <button
-            key={b}
-            type="button"
-            role="tab"
-            aria-selected={board === b}
-            className={`lb-tab${board === b ? ' is-active' : ''}`}
-            onClick={() => { if (b !== board) { AudioManager.play('click'); setBoard(b); } }}
-          >
-            {b === 'daily_today' ? DAILY_META.label : BOARD_META[b].label}
-          </button>
+          <button key={b} type="button" aria-pressed={board === b} onClick={() => { if (b !== board) { AudioManager.play('click'); setBoard(b); } }}>{b === 'daily_today' ? DAILY_META.label : BOARD_META[b].label}</button>
         ))}
-      </div>
-
-      <div className="lb-sub">{meta.sub}</div>
-
+      </nav>
+      <div className="ca-body">
       <div className="lb-list">
         {loading ? (
           <div className="lb-state"><Spinner /></div>
@@ -142,7 +125,7 @@ export function Leaderboard({ onBack }: { onBack: () => void }) {
                 <ProfileBanner bannerId={r.banner} variant="chip" className="lb-row__banner" />
                 <span className="lb-row__rank"><RankBadge rank={r.rank} /></span>
                 <LeaderboardName name={r.name} avatar={r.avatar} isMe={r.isMe} />
-                <span className="lb-row__value">{r.ev.toLocaleString()} <small>{meta.unit}</small> <small>· T{r.turns}</small></span>
+                <span className="lb-row__value">{r.ev.toLocaleString()} <small>{meta.unit}</small> <small>in {r.turns} rounds</small></span>
               </div>
             ))
           )
@@ -164,7 +147,7 @@ export function Leaderboard({ onBack }: { onBack: () => void }) {
         <div className="lb-row lb-row--me lb-row--pinned">
           <span className="lb-row__rank">#{dailyData.me.rank}</span>
           <LeaderboardName name={dailyData.me.name} avatar={dailyData.me.avatar} isMe={dailyData.me.isMe} />
-          <span className="lb-row__value">{dailyData.me.ev.toLocaleString()} <small>{meta.unit}</small> <small>· T{dailyData.me.turns}</small></span>
+          <span className="lb-row__value">{dailyData.me.ev.toLocaleString()} <small>{meta.unit}</small> <small>in {dailyData.me.turns} rounds</small></span>
         </div>
       )}
 
@@ -176,9 +159,7 @@ export function Leaderboard({ onBack }: { onBack: () => void }) {
         </div>
       )}
 
-      <div className="setup__foot">
-        <BackButton onClick={onBack} />
       </div>
-    </div>
+    </Screen>
   );
 }

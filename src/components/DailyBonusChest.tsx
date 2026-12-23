@@ -20,7 +20,7 @@ import { isReducedMotion } from '../utils/localPrefs';
 function CollectButton() {
   const requestClose = useModalClose();
   return (
-    <button type="button" className="btn-cta daily-chest__collect" onClick={() => { AudioManager.play('click'); requestClose(); }}>
+    <button type="button" className="btn btn--main daily-chest__collect" onClick={() => { AudioManager.play('click'); requestClose(); }}>
       Collect
     </button>
   );
