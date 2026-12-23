@@ -60,23 +60,23 @@ jobs:
           if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
             echo "::error::SUPABASE_ACCESS_TOKEN secret is not set — create one at Supabase Dashboard → Account → Access Tokens and add it as a repo secret (Settings → Secrets and variables → Actions)."; exit 1
           fi
-          supabase functions deploy resolve-turn --project-ref "$PROJECT_REF"
+          supabase functions deploy resolve-turn --project-ref "$PROJECT_REF" --yes
           echo "✅ resolve-turn deployed"
 
       - name: Deploy fulfill-purchase
         run: |
           set -euo pipefail
-          supabase functions deploy fulfill-purchase --project-ref "$PROJECT_REF"
+          supabase functions deploy fulfill-purchase --project-ref "$PROJECT_REF" --yes
           echo "✅ fulfill-purchase deployed"
 
       - name: Deploy admin-broadcast
         run: |
           set -euo pipefail
-          supabase functions deploy admin-broadcast --project-ref "$PROJECT_REF"
+          supabase functions deploy admin-broadcast --project-ref "$PROJECT_REF" --yes
           echo "✅ admin-broadcast deployed"
 
       - name: Deploy admob-ssv
         run: |
           set -euo pipefail
-          supabase functions deploy admob-ssv --no-verify-jwt --project-ref "$PROJECT_REF"
+          supabase functions deploy admob-ssv --no-verify-jwt --project-ref "$PROJECT_REF" --yes
           echo "✅ admob-ssv deployed"
