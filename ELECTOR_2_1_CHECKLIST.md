@@ -26,6 +26,7 @@ All work is local on `elector-2.1`. No push, merge, deploy, upload or remote mig
 - [x] Online V3, prepared and tested locally. Staging not done
 - [x] [Artwork specification](docs/elector-2.1/ART_SPEC.md)
 - [x] Full regression, visual checks, second critical review
+- [x] Native iOS build run in the simulator (iPhone 17): play, save, reopen, and resuming a 2.0 campaign
 - [x] Deliverables: [changelog](docs/elector-2.1/CHANGELOG.md), [rules](docs/elector-2.1/RULES.md), [release steps](docs/elector-2.1/RELEASE.md)
 
 ## Not done, and needs the owner

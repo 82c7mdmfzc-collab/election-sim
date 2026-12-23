@@ -28,7 +28,8 @@
 
         "center": true,
 
-        "userAgent": "Elector/1.2"
+        "userAgent": "Elector/1.2",
+        "backgroundColor": "#16191D"
       }
     ],
 
