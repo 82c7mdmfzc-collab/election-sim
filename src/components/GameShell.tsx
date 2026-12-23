@@ -1,8 +1,9 @@
 /** Map-led game stage with one shared command HUD and contextual drawers. */
 
 import { useState } from 'react';
-import { ElectionMap, ElectionOverlay } from './ElectionMap';
-import { NativeGameHud } from './NativeGameHud';
+import { Board } from '../board/Board';
+import '../ui/theme.css';
+import '../board/board.css';
 import { HandoffCurtain } from './HandoffCurtain';
 import { RoundResolution } from './RoundResolution';
 import { ElectionApproachBanner } from './ElectionApproachBanner';
@@ -13,11 +14,10 @@ import { OnboardingDriver } from './onboarding/OnboardingDriver';
 import { ConfirmDialog } from './ConfirmDialog';
 import { isGuidedOnboardingDone } from '../utils/localPrefs';
 import { isNativeRuntime } from '../utils/platform';
-import { useActivePlayer, useGameStore } from '../game/store';
+import { useGameStore } from '../game/store';
 import { useTurnTimer } from '../game/useTurnTimer';
 import { useMultiplayerSync } from '../hooks/useMultiplayerSync';
 import { useBotDriver } from '../hooks/useBotDriver';
-import { STATE_GROUPS } from '../game/config';
 import { useConnectionStatus } from '../utils/connectionStatus';
 
 // Null-render wrapper so useMultiplayerSync respects rules-of-hooks
@@ -41,46 +41,22 @@ function ConnectionBanner() {
 }
 
 export function GameShell({ onHome, onNewGame }: { onHome: () => void; onNewGame: () => void }) {
-  const phase = useGameStore((s) => s.phase);
   const abortGame = useGameStore((s) => s.abortGame);
   const multiplayerMode = useGameStore((s) => s.multiplayerMode);
   const isOpeningCampaign = useGameStore((s) => s.isOpeningCampaign);
-  const activePlayer = useActivePlayer();
   // The interactive guided first game replaces the old tips overlay; it runs on
   // native during the Opening Campaign until the player completes or skips it.
   const showGuide = isOpeningCampaign && isNativeRuntime() && !isGuidedOnboardingDone();
   const timer = useTurnTimer();
   useBotDriver();
-  const stageKey = `${phase}:${activePlayer?.id ?? 'none'}`;
-
-  const [highlightedGroupId, setHighlightedGroupId] = useState<string | null>(null);
   const [confirmExit, setConfirmExit] = useState<'abandon' | 'new' | null>(null);
-
-  const highlightedStateIds = highlightedGroupId
-    ? new Set(STATE_GROUPS.find((g) => g.id === highlightedGroupId)?.members ?? [])
-    : null;
 
   return (
     <div className="shell" data-sfx="none">
       {multiplayerMode === 'online' && <MultiplayerSyncEffect />}
       {multiplayerMode === 'online' && <ConnectionBanner />}
 
-      <main className="shell__main" key={stageKey}>
-        <div className="shell__stage">
-          {phase === 'ELECTION'
-            ? <ElectionOverlay />
-            : <ElectionMap highlightedStateIds={highlightedStateIds} />}
-        </div>
-      </main>
-
-      <NativeGameHud
-        timer={timer}
-        onHome={onHome}
-        onAbandon={() => setConfirmExit('abandon')}
-        onNewGame={() => setConfirmExit('new')}
-        highlightedGroupId={highlightedGroupId}
-        onHighlightGroup={setHighlightedGroupId}
-      />
+      <Board timer={timer} menu={{ onHome, onAbandon: () => setConfirmExit('abandon'), onNewGame: () => setConfirmExit('new') }} />
 
       <WaitingOnPlayers />
       <RoundResolution />

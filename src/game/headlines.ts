@@ -14,6 +14,8 @@ export interface Headline {
   readonly targetId: string;
   readonly title: string;
   readonly detail: string;
+  /** Fits on two lines of the command rail. */
+  readonly short: string;
 }
 
 export const SALE_MULT = 0.75;
@@ -42,11 +44,11 @@ export function headlineOn(state: GameState, round: number): Headline | null {
   const kind = kinds[(Math.floor(mix(seed, 11) * 3) + slot) % 3];
   if (kind === 'debate') {
     const targetId = DEBATE_STATES[Math.floor(mix(seed, 101 + slot) * DEBATE_STATES.length)];
-    return { kind, round, targetId, title: `Debate night in ${DEBATE_NAMES[targetId]}`, detail: `Whoever leads ${DEBATE_NAMES[targetId]} after this round raises $${DEBATE_PRIZE}k.` };
+    return { kind, round, targetId, title: `Debate night in ${DEBATE_NAMES[targetId]}`, detail: `Whoever leads ${DEBATE_NAMES[targetId]} after this round raises $${DEBATE_PRIZE}k.`, short: `${DEBATE_NAMES[targetId]} debate: the leader raises $${DEBATE_PRIZE}k` };
   }
   const group = STATE_GROUPS[Math.floor(mix(seed, 211 + slot) * STATE_GROUPS.length)];
   const name = groupDisplayName(group);
   return kind === 'sale'
-    ? { kind, round, targetId: group.id, title: `${name} is listening`, detail: `Influence in ${name} states costs 25% less this round.` }
-    : { kind, round, targetId: group.id, title: `${name} opens its wallet`, detail: `The ${name} coalition pays double this round.` };
+    ? { kind, round, targetId: group.id, title: `${name} is listening`, detail: `Influence in ${name} states costs 25% less this round.`, short: `${name} states cost 25% less` }
+    : { kind, round, targetId: group.id, title: `${name} opens its wallet`, detail: `The ${name} coalition pays double this round.`, short: `${name} coalition pays double` };
 }
