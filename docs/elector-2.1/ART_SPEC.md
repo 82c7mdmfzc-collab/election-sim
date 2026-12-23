@@ -74,11 +74,15 @@ For each **head**, crop the finished bust rather than generating a new picture, 
 
 ## App icon
 
-The mark is the E of the wordmark: three result bars of different lengths, **white, red, blue on charcoal**. A finished proposal is in [`art/app-icon-1024.png`](art/app-icon-1024.png). The website already uses it. **The phone apps still carry the old icon** until you approve the change, because that is what your players look for on their home screen. To apply it:
+The mark is the E of the wordmark: three result bars of different lengths, **white, red, blue on charcoal**. The master is [`art/app-icon-1024.png`](art/app-icon-1024.png). Approved on 23 December 2026 and applied to the website, iOS, Android and desktop. Android uses its own transparent foreground, so round and squircle phones crop it cleanly, and a one-colour version for themed icons.
+
+To change it, replace the files in `art/` and run:
 
 ```bash
-npx tauri icon docs/elector-2.1/art/app-icon-1024.png
+scripts/apply-app-icon.sh
 ```
+
+Do not run `tauri icon` alone: it skips the folder the phone builds copy from.
 
 If you commission an alternative, use this:
 

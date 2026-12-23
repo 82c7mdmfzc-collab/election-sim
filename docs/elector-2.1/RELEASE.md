@@ -47,7 +47,7 @@ Hold the release if two of five cannot answer 2 or 3, or if nobody beats Easy by
 ## 4. Stores
 
 - [ ] Choose the version. It is still 1.2.1 here. Raise the build number
-- [ ] Decide on the new app icon ([proposal](art/app-icon-1024.png)). The website already uses it
+- [x] New app icon approved and applied to every app ([master](art/app-icon-1024.png)). Upload the same file as the Play listing icon at 512×512
 - [ ] New screenshots and description. See [ART_SPEC.md](ART_SPEC.md)
 - [ ] Have someone review the use of real politicians for each store and country
 - [ ] Phased release. Watch crashes, finished matches and stalled online rooms for 48 hours

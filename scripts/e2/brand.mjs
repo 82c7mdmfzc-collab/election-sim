@@ -2,17 +2,18 @@
  * Web icons and the link preview, drawn from the game's own mark, typeface and map.
  *   node scripts/e2/brand.mjs      (needs the dev server on 5199, or E2_URL)
  * Writes public/favicon.svg, public/icon-*.png, public/assets/brand/og-image.png and
- * a proposed app icon in docs/elector-2.1/art/ (not applied to the native apps).
+ * the app icon sources in docs/elector-2.1/art/. To apply those to the native apps:
+ *   scripts/apply-app-icon.sh
  */
 import puppeteer from 'puppeteer';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const url = process.env.E2_URL ?? 'http://localhost:5199/';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** The three result bars, centred. `pad` is the clear space around them as a share of the side. */
-const icon = (pad, round = 0) => {
+const icon = (pad, round = 0, { bg = '#16191D', ink } = {}) => {
   const h = 100 - pad * 2, k = h / 20, x = (100 - 16 * k) / 2;
   const bar = (y, w, fill) => `<rect x="${x.toFixed(2)}" y="${(pad + y * k).toFixed(2)}" width="${(w * k).toFixed(2)}" height="${(5.2 * k).toFixed(2)}" fill="${fill}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="${round}" fill="#16191D"/>${bar(0, 16, '#F4F6F7')}${bar(7.4, 9.5, '#D23B34')}${bar(14.8, 13, '#2F6BD8')}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${bg ? `<rect width="100" height="100" rx="${round}" fill="${bg}"/>` : ''}${bar(0, 16, ink ?? '#F4F6F7')}${bar(7.4, 9.5, ink ?? '#D23B34')}${bar(14.8, 13, ink ?? '#2F6BD8')}</svg>`;
 };
 writeFileSync('public/favicon.svg', icon(23, 18));
 mkdirSync('docs/elector-2.1/art', { recursive: true });
@@ -21,11 +22,13 @@ const page = await browser.newPage();
 for (const [path, size, svg] of [
   ['public/icon-16.png', 16, icon(16)], ['public/icon-32.png', 32, icon(18)], ['public/icon-180.png', 180, icon(21)], ['public/icon-192.png', 192, icon(21)], ['public/icon-512.png', 512, icon(21)],
   // Android may crop a maskable icon to its middle 80%.
-  ['public/icon-maskable-512.png', 512, icon(28)], ['docs/elector-2.1/art/app-icon-1024.png', 1024, icon(21)],
+  ['public/icon-maskable-512.png', 512, icon(28)], ['docs/elector-2.1/art/app-icon-1024.png', 1024, icon(21)], ['public/assets/brand/icon-1024.png', 1024, icon(21)],
+  // Android shows only the middle two thirds of these layers, cut to the phone's own shape.
+  ['docs/elector-2.1/art/android-foreground.png', 1024, icon(31, 0, { bg: null })], ['docs/elector-2.1/art/android-monochrome.png', 1024, icon(31, 0, { bg: null, ink: '#FFFFFF' })],
 ]) {
   await page.setViewport({ width: size, height: size });
-  await page.setContent(`<style>body{margin:0}svg{display:block;width:100vw;height:100vh}</style>${svg}`);
-  await page.screenshot({ path });
+  await page.setContent(`<style>html,body{margin:0;background:transparent}svg{display:block;width:100vw;height:100vh}</style>${svg}`);
+  await page.screenshot({ path, omitBackground: true });
 }
 // The preview shows a real position from a real match, on the real map.
 await page.setViewport({ width: 1200, height: 630 });
