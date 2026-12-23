@@ -44,6 +44,13 @@ const nav = async (page, text) => { await page.waitForFunction((t) => [...docume
 /** Home as a returning guest sees it. */
 const home = async (page) => { await page.evaluate((c) => localStorage.setItem('elector-career-v1', JSON.stringify(c)), CAREER); await page.reload({ waitUntil: 'networkidle2' }); await page.click('.landing__guest'); await page.waitForSelector('.hm-nav'); await wait(700); };
 
+/** Pretend to be signed in, without touching the server. */
+const online = (page) => page.evaluate(async () => {
+  const loaded = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/src/hooks/useProfile.ts')).pop();
+  const { useProfile } = await import(loaded ?? '/src/hooks/useProfile.ts');
+  useProfile.setState({ guest: false, displayName: 'mapmaker', accountChecked: true, userId: null });
+});
+
 const scenes = {
   board: async (p) => { await setup(p, ['harris', 'trump']); },
   state: async (p) => { await setup(p, ['harris', 'trump']); await wait(300); await tapState(p, 'PA'); await wait(200); await p.evaluate(() => document.querySelector('.act--one')?.click()); },
@@ -71,9 +78,17 @@ const scenes = {
   goals: async (p) => { await home(p); await nav(p, 'Career'); await nav(p, 'Goals'); },
   store: async (p) => { await home(p); await nav(p, 'Store'); },
   online: async (p) => { await home(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); },
+  funds: async (p) => { await home(p); await nav(p, 'Store'); await nav(p, 'Campaign Funds'); },
+  looks: async (p) => { await home(p); await nav(p, 'Store'); await nav(p, 'Looks'); },
+  file: async (p) => { await home(p); await nav(p, 'Store'); await p.click('.st-card'); await wait(400); },
+  signin: async (p) => { await home(p); await p.click('.hm-id'); await p.waitForSelector('.signin'); await wait(300); },
+  help: async (p) => { await home(p); await p.click('.hm-gear'); await nav(p, 'How to play'); },
+  lobby: async (p) => { await home(p); await online(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); },
+  host: async (p) => { await home(p); await online(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); await nav(p, 'Host a game'); await p.click('.mp-roster button'); },
+  join: async (p) => { await home(p); await online(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); await nav(p, 'Join a game'); },
   settings: async (p) => { await home(p); await p.click('.hm-gear'); },
   intro: async (p) => { await home(p); await nav(p, 'Quick campaign'); await p.waitForSelector('.vs'); },
-  guide: async (p) => { await p.evaluate(() => { localStorage.clear(); localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ muted: true })); }); await p.reload({ waitUntil: 'networkidle2' }); await p.click('.landing__guest'); await p.waitForSelector('.vs'); await p.click('.vs'); await p.waitForSelector('.guide'); await wait(500); },
+  guide: async (p) => { await p.evaluate(() => 0); await p.click('.landing__guest'); await p.waitForSelector('.vs'); await p.click('.vs'); await p.waitForSelector('.guide'); await wait(500); },
   handoff: async (p) => { await setup(p, ['harris', 'trump']); await inStore(p, 'S.setState((s)=>({players:s.players.map((q)=>({...q,isBot:false})),activePlayerIndex:1,handoffAckKey:null}))'); await wait(300); },
   four: async (p) => { await setup(p, ['tooley', 'trump', 'harris', 'lincoln']); },
 };
@@ -82,7 +97,7 @@ const browser = await puppeteer.launch({ headless: 'shell' });
 await Promise.all(want.map(async (name) => {
   const page = await (await browser.createBrowserContext()).newPage();
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
-  await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, firstRunCoachDismissed: true, guidedOnboardingDone: true })));
+  if (name !== 'guide') await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, firstRunCoachDismissed: true, guidedOnboardingDone: true })));
   await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 2 });
   await page.goto(url, { waitUntil: 'networkidle2' });
   if (!['front', 'guide'].includes(name)) await page.click('.landing__guest').catch(() => {});

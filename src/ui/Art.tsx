@@ -6,13 +6,13 @@ import { MEDALS } from '../utils/career';
 export const posterOf = (candidateId: string) => (CANDIDATE_MAP[candidateId]?.portraitUrl ?? '').replace('/portraits/', '/victory/');
 
 export function Poster({ candidateId, ribbon, className = '', eager }: { candidateId: string; ribbon: string; className?: string; eager?: boolean }) {
-  const size = Math.min(104, 1010 / Math.max(6, ribbon.length));
+  const size = Math.min(92, 900 / Math.max(6, ribbon.length));
   return (
     <div className={`poster ${className}`}>
       <img src={posterOf(candidateId)} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
       <svg viewBox="0 0 1024 576" aria-hidden>
         <path id={`rb-${candidateId}`} d="M 90 122 Q 512 74 934 122" fill="none" />
-        <text fontSize={size} dy={size * 0.34 - 14} textAnchor="middle"><textPath href={`#rb-${candidateId}`} startOffset="50%">{ribbon}</textPath></text>
+        <text fontSize={size} dy={size * 0.34 - 24} textAnchor="middle"><textPath href={`#rb-${candidateId}`} startOffset="50%">{ribbon}</textPath></text>
       </svg>
     </div>
   );
@@ -21,10 +21,10 @@ export function Poster({ candidateId, ribbon, className = '', eager }: { candida
 export const LEVEL: Record<BotDifficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard', impossible: 'Impossible' };
 
 /** Four campaign buttons: struck once you beat that difficulty with this candidate. */
-export function Medals({ won, labels, fresh }: { won: readonly BotDifficulty[]; labels?: boolean; fresh?: readonly BotDifficulty[] }) {
+export function Medals({ won, labels, fresh, only }: { won: readonly BotDifficulty[]; labels?: boolean; fresh?: readonly BotDifficulty[]; /** Leave out the ones still to win. */ only?: boolean }) {
   return (
     <ul className={`medals${labels ? ' medals--labels' : ''}`} aria-label={won.length ? `Beaten: ${MEDALS.filter((m) => won.includes(m)).map((m) => LEVEL[m]).join(', ')}` : 'No medals yet'}>
-      {MEDALS.map((m, i) => (
+      {MEDALS.map((m, i) => (only && !won.includes(m)) ? null : (
         <li key={m} className={`medal medal--${m}${won.includes(m) ? ' is-won' : ''}${fresh?.includes(m) ? ' is-fresh' : ''}`} title={LEVEL[m]}>
           <svg viewBox="0 0 40 40" aria-hidden>
             <circle cx="20" cy="20" r="17" className="medal-rim" />

@@ -13,7 +13,7 @@ import { useViewer } from '../board/useBoard';
 import { Portrait } from '../components/Portrait';
 import { RewardReveal } from '../components/RewardReveal';
 import { LEVEL, Medals, posterOf } from '../ui/Art';
-import { getCareer, recordCampaign } from '../utils/career';
+import { recordCampaign } from '../utils/career';
 import { CHALLENGES } from '../game/challenges';
 import { useProfile } from '../hooks/useProfile';
 import { brightOf, inkOf } from '../ui/ink';
@@ -147,7 +147,7 @@ export function Results() {
           </ul>
           {(news.medals.length > 0 || news.challenge || news.records.length > 0) && (
             <ul className="res-news">
-              {news.medals.length > 0 && <li><Medals won={getCareer().medals[me.candidateId] ?? []} fresh={news.medals} />{news.medals.map((m) => LEVEL[m]).join(' and ')} beaten as {me.name.split(' ').slice(-1)[0]}</li>}
+              {news.medals.length > 0 && <li><Medals won={news.medals} fresh={news.medals} only /><span>{news.medals.map((m) => LEVEL[m]).join(' and ')} beaten as {me.name.split(' ').slice(-1)[0]}</span></li>}
               {news.challenge && <li>Challenge done: {CHALLENGES[news.challenge].title}</li>}
               {news.records.map((r) => <li key={r}>{r}</li>)}
             </ul>

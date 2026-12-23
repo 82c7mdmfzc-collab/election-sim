@@ -4,23 +4,23 @@ import {
   DEFAULT_MAP_THEME_ID,
   setActiveMapTheme,
   activeMapThemeId,
-  mapThemeNeutral,
+  themePaper,
 } from './mapTheme';
 import { isBannerId, isCosmeticAvailable, purchasableCosmetics } from './cosmetics';
 
 afterEach(() => setActiveMapTheme(DEFAULT_MAP_THEME_ID));
 
 describe('mapTheme', () => {
-  it('defaults to classic with the original neutral fills', () => {
+  it('defaults to the War Room paper', () => {
     expect(activeMapThemeId()).toBe('classic');
-    expect(mapThemeNeutral(true)).toEqual([246, 248, 250]); // unchanged native default
-    expect(mapThemeNeutral(false)).toEqual([100, 116, 139]); // unchanged web default
+    expect(themePaper()).toBe(MAP_THEMES.classic.paper);
   });
 
-  it('switches the active neutral when a theme is equipped', () => {
+  it('switches the paper when a theme is equipped', () => {
     setActiveMapTheme('theme_midnight_gold');
     expect(activeMapThemeId()).toBe('theme_midnight_gold');
-    expect(mapThemeNeutral(true)).toEqual([...MAP_THEMES.theme_midnight_gold.neutralNative]);
+    expect(themePaper()).toBe(MAP_THEMES.theme_midnight_gold.paper);
+    expect(themePaper()).not.toBe(MAP_THEMES.classic.paper);
   });
 
   it('falls back to the default for an unknown/stale theme id', () => {

@@ -5,7 +5,8 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { STATE_MAP } from '../game/statesData';
 import type { PlayerColorId } from '../game/candidates';
-import { PAPER, inkOf, mix } from '../ui/ink';
+import { themePaper } from '../game/mapTheme';
+import { inkOf, mix } from '../ui/ink';
 import { MAP_H, MAP_W, NATION, SHAPES } from './mapData';
 
 export interface Tile {
@@ -27,7 +28,7 @@ export interface Tile {
 export type Tiles = Record<string, Tile>;
 
 const STRENGTH = [0, 0.68, 0.93, 1];
-export const tileFill = (t: Tile) => (t.owner ? mix(PAPER, inkOf(t.owner), STRENGTH[t.level]) : PAPER);
+export const tileFill = (t: Tile) => (t.owner ? mix(themePaper(), inkOf(t.owner), STRENGTH[t.level]) : themePaper());
 
 /** States too small to label or tap: they get a card in the open water beside them. */
 const CARDS: Record<string, [number, number]> = {

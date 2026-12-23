@@ -5,10 +5,10 @@ import { CANDIDATES, CANDIDATE_MAP, isCandidateAvailable, type CandidateDef } fr
 import { candidateForRules } from '../game/candidateRules';
 import { MASTERY_SCALE_V2, candidateAtMastery, masteryProgress } from '../game/candidateMastery';
 import { CHALLENGES } from '../game/challenges';
-import { NATIONAL_GROUP_MAP, STATE_GROUP_MAP, groupDisplayName } from '../game/config';
 import { dailyDateKey, getDailyChallengeConfig, getDailyRival, resolveDailyOpponents } from '../game/dailyChallenge';
 import type { DailyLeaderboardResult } from '../game/dailyRankings';
 import { MODIFIERS, MODIFIER_MAP, dailyModifierId } from '../game/modifiers';
+import { traits } from '../game/traits';
 import { personalityOf } from '../game/personalities';
 import { getDailyLeaderboardRemote, getDailyStatusRemote } from '../game/profile';
 import type { CampaignMode } from '../game/rules';
@@ -28,20 +28,11 @@ import { MEDALS, getCareer, saveSetup } from '../utils/career';
 import { getDailyChallengeLocal } from '../utils/localPrefs';
 
 export type SetupKind = 'solo' | 'local' | 'daily' | 'browse';
-const TITLE: Record<SetupKind, string> = { solo: 'New campaign', local: 'Pass and play', daily: 'Daily Race', browse: 'Candidates' };
+const TITLE: Record<SetupKind, string> = { solo: 'New campaign', local: 'Pass and play', daily: 'Daily Race: one map for everyone', browse: 'Candidates' };
 const TIMERS = [{ value: null, label: 'Off' }, { value: 60, label: '60s' }, { value: 90, label: '90s' }, { value: 120, label: '2m' }] as const;
 const LEVELS = MEDALS.map((m) => ({ value: m, label: LEVEL[m] }));
 const MODES: readonly { value: CampaignMode; label: string }[] = [{ value: 'quick', label: 'Quick' }, { value: 'standard', label: 'Full' }];
 const surname = (c: CandidateDef) => c.name.split(' ').slice(-1)[0];
-
-const groupName = (id: string) => { const g = STATE_GROUP_MAP[id] ?? NATIONAL_GROUP_MAP[id]; return g ? groupDisplayName(g) : id; };
-export function traits(c: CandidateDef): { good: string[]; bad: string[] } {
-  const all = [
-    ...Object.entries(c.affinities).map(([id, n]) => ({ n, text: `${groupName(id)} ${Math.round(Math.abs(n) * 100)}% ${n > 0 ? 'cheaper' : 'dearer'}` })),
-    ...Object.entries(c.payoutModifiers).map(([id, n]) => ({ n, text: `${groupName(id)} pays ${Math.round(Math.abs(n) * 100)}% ${n > 0 ? 'more' : 'less'}` })),
-  ].sort((a, b) => Math.abs(b.n) - Math.abs(a.n));
-  return { good: all.filter((t) => t.n > 0).map((t) => t.text), bad: all.filter((t) => t.n < 0).map((t) => t.text) };
-}
 
 export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () => void; onShop: () => void }) {
   const unlocked = useProfile((s) => s.profile.unlockedCharacters);
@@ -196,9 +187,8 @@ function DailyBrief({ today, me }: { today: string; me: string }) {
   const field = resolveDailyOpponents(today, me);
   return (
     <div className="su-daily">
-      <p>One map, one field, one day. Everyone faces the same race.</p>
-      <ul>{field.map((o) => <li key={o.id}><Portrait src={o.portraitUrl} initials={o.portrait} name="" /><span>{o.name}<small>{o.id === rival.id ? 'Rival, double strengths' : LEVEL[cfg.difficulty]}</small></span></li>)}</ul>
       {twist && <div className="su-twist"><strong>{twist.name}</strong><small>{twist.description}</small></div>}
+      <ul>{field.map((o) => <li key={o.id}><Portrait src={o.portraitUrl} initials={o.portrait} name="" /><span>{o.name}<small>{o.id === rival.id ? 'Rival, double strengths' : LEVEL[cfg.difficulty]}</small></span></li>)}</ul>
       <p className="su-note">{status.lastPlayedDate === today ? `Today: ${status.lastEv} votes, ${status.lastWonDate === today ? 'won' : 'lost'}` : cfg.turnTimeLimit ? `${cfg.turnTimeLimit}s a turn` : 'No turn timer'}{status.streak > 0 ? ` · ${status.streak}-day streak` : ''}</p>
       {board && board.rows.length > 0 && <ol>{board.rows.slice(0, 3).map((r) => <li key={r.rank}><span>{r.rank}. {r.name}</span><b>{r.ev}</b></li>)}</ol>}
     </div>

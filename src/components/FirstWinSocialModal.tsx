@@ -34,14 +34,14 @@ export function FirstWinSocialModal({ onClose }: { onClose: () => void }) {
       <div className="first-win-social__actions">
         <button
           type="button"
-          className="btn-ghost first-win-social__btn"
+          className="btn first-win-social__btn"
           onClick={() => { AudioManager.play('quit'); dismiss(); }}
         >
           Maybe later
         </button>
         <button
           type="button"
-          className="btn-cta first-win-social__btn"
+          className="btn btn--main first-win-social__btn"
           onClick={() => {
             AudioManager.play('confirm');
             void openExternal(SOCIAL_DISCORD_URL);

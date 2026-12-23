@@ -61,7 +61,7 @@ export function UpdateRequiredScreen({
         <p className="update-gate__text">{message}</p>
         <button
           type="button"
-          className="btn-cta btn-cta--lg update-gate__cta"
+          className="btn btn--main update-gate__cta"
           onClick={() => { AudioManager.play('confirm'); void openExternal(url); }}
         >
           Update Elector
@@ -69,7 +69,7 @@ export function UpdateRequiredScreen({
         {allowOffline && onOffline && (
           <button
             type="button"
-            className="btn-ghost update-gate__offline"
+            className="btn update-gate__offline"
             onClick={() => { AudioManager.play('quit'); onOffline(); }}
           >
             {offlineLabel}
@@ -90,12 +90,12 @@ function SoftUpdatePrompt({ config, onLater }: { config: AppUpdateConfig | null;
         latest fixes and features.
       </p>
       <div className="confirm-dialog__actions">
-        <button type="button" className="btn-ghost confirm-dialog__btn" onClick={() => { AudioManager.play('quit'); onLater(); }}>
+        <button type="button" className="btn confirm-dialog__btn" onClick={() => { AudioManager.play('quit'); onLater(); }}>
           Later
         </button>
         <button
           type="button"
-          className="btn-cta confirm-dialog__btn"
+          className="btn btn--main confirm-dialog__btn"
           onClick={() => { AudioManager.play('confirm'); void openExternal(url); }}
         >
           Update

@@ -89,7 +89,9 @@ export function rulesFor(state: Pick<GameState, 'rulesVersion' | 'mode' | 'rules
 export function electionDay(state: GameState): number | null {
   const rules = rulesFor(state);
   if (rules.electionRound == null) return null;
-  return rules.electionRound + (state.extraRounds ?? 0);
+  // Snap Election brings the date forward, but never closer than round 5.
+  const early = state.modifiers?.electionStartTurn != null ? 3 : 0;
+  return Math.max(Math.min(5, rules.electionRound), rules.electionRound - early) + (state.extraRounds ?? 0);
 }
 
 /** Influence that secures `s` in this match. */

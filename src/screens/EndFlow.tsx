@@ -23,11 +23,18 @@ export function EndFlow() {
 
   useEffect(() => {
     if (!seen) return;
-    if (phase === 'ELECTION') resolveElection();
-    else if (phase === 'ELECTION_TALLY') completeTally();
+    const step = () => {
+      if (phase === 'ELECTION') resolveElection();
+      else if (phase === 'ELECTION_TALLY') completeTally();
+    };
+    step();
+    // Online, a dropped request must not leave the host on an empty screen.
+    const t = window.setInterval(step, 5000);
+    return () => clearInterval(t);
   }, [seen, phase, resolveElection, completeTally]);
 
   if (!seen && (counted ?? result)) return <ElectionNight result={(counted ?? result)!} onDone={() => { watched.add(key); setSeen(true); }} />;
-  if (phase === 'GAME_OVER') return <Results />;
+  // The count is final once somebody has won it, even if the host's device is behind.
+  if (phase === 'GAME_OVER' || counted?.winner) return <Results />;
   return <div className="night" />;
 }

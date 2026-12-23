@@ -219,14 +219,14 @@ function planAbility(t: Table, add: (i: PurchaseIntent) => boolean, rng: () => n
   const { view, me, rounds } = t;
   if (!rulesFor(view).abilities || view.abilityUsed?.[me.id]) return;
   const kind = abilityOf(me).archetype;
-  const use = (targetId = '') => add({ kind: 'ability', targetId, rungs: 0 });
+  const spend = (targetId = '') => add({ kind: 'ability', targetId, rungs: 0 });
   if (kind === 'machine') {
     const reserves = Object.values(me.groupWallets).reduce((a, b) => a + b, 0);
     const held = STATE_GROUPS.reduce((a, g) => a + (view.stateGroupDominance[g.id] === me.id ? g.bonusPayout : 0), 0);
-    if (reserves * 0.4 + held >= 260 || (rounds <= 1 && reserves + held > 0)) use();
+    if (reserves * 0.4 + held >= 260 || (rounds <= 1 && reserves + held > 0)) spend();
     return;
   }
-  if (kind === 'ground') { if (rounds === 0 || (rounds === 1 && rng() < 0.3)) use(); return; }
+  if (kind === 'ground') { if (rounds === 0 || (rounds === 1 && rng() < 0.3)) spend(); return; }
   if (ARCHETYPES[kind].target !== 'state' || rounds > 3) return;
   const ranked = ALL_STATES
     .filter((s) => !view.securedBy[s.id])
@@ -239,7 +239,7 @@ function planAbility(t: Table, add: (i: PurchaseIntent) => boolean, rng: () => n
     })
     .sort((a, b) => b.worth - a.worth);
   const top = ranked[0];
-  if (top && (top.worth >= 26 || rounds === 0 || (rounds <= 1 && top.worth >= 15))) use(top.s.id);
+  if (top && (top.worth >= 26 || rounds === 0 || (rounds <= 1 && top.worth >= 15))) spend(top.s.id);
 }
 
 export function planBotTurnV2(view: BotView, id: string, difficulty: BotDifficulty | Skill, rng: () => number): PurchaseIntent[] {

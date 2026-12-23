@@ -1,18 +1,17 @@
-import './App.css';
 import './ui/theme.css';
+import { MultiplayerSync } from './hooks/useMultiplayerSync';
 import './ui/shell.css';
+import './ui/pages.css';
 import { Friends, Home } from './screens/Home';
 import { pickRivals } from './screens/rivals';
 import { Intro } from './screens/Intro';
+import { Poster } from './ui/Art';
 import { Screen } from './ui/Screen';
 import { CANDIDATE_MAP } from './game/candidates';
 import { getCareer } from './utils/career';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ActiveModifierChip } from './components/ActiveModifierChip';
 import { Landing } from './components/Landing';
-import { BrandMark } from './components/BrandMark';
 import { UsernameClaim } from './components/UsernameClaim';
-import { HomeAudioControls } from './components/MuteButton';
 import { ScreenTransition } from './components/ScreenTransition';
 import { isNativeRuntime } from './utils/platform';
 import { useGameStore } from './game/store';
@@ -52,6 +51,8 @@ const Settings = lazy(() => import('./components/Settings').then((m) => ({ defau
 
 type AppMode = 'mode-select' | 'friends' | 'single' | 'online' | 'shop' | 'bot' | 'daily' | 'candidates' | 'career' | 'leaderboard' | 'season';
 type ShopSource = 'menu' | 'locked_candidate' | 'account';
+
+const Splash = () => <div className="splash"><strong>Elector</strong><span>Win the Electoral College</span></div>;
 
 /** Sign-in wall for account-only features (the shop). */
 function GuestGate({ title, message, onBack, onSignIn }: {
@@ -271,7 +272,7 @@ function App() {
   } else if (!ready) {
     // Wait for the auth/profile check before deciding, so a signed-in user never
     // flashes the landing page on load.
-    screen = <div className="landing landing--splash"><BrandMark /></div>;
+    screen = <Splash />;
     screenKey = 'splash';
   } else if (!signedIn && !guestContinued) {
     // Signed-out front door — shown on every fresh load until "Continue as Guest".
@@ -285,19 +286,15 @@ function App() {
   } else if (signedIn && !displayName && !accountChecked) {
     // Signed in but the account fetch hasn't settled yet — hold the branded splash
     // rather than flashing the username prompt at a user who already has a name.
-    screen = <div className="landing landing--splash"><BrandMark /></div>;
+    screen = <Splash />;
     screenKey = 'splash';
   } else if (signedIn && !displayName) {
     // One-time, mandatory username claim — only once we KNOW there's no username
     // (accountChecked is true here), so this never flashes for existing accounts.
     screen = (
-      <div className="landing">
-        <HomeAudioControls />
-        <BrandMark />
-        <div className="landing__card">
-          <h2 className="landing__title">Choose your username</h2>
-          <UsernameClaim />
-        </div>
+      <div className="hm hm--front">
+        <Poster candidateId="washington" ribbon="Elector" className="hm-poster" eager />
+        <section className="hm-play hm-name"><h1>Choose your username</h1><UsernameClaim /></section>
       </div>
     );
     screenKey = 'username';
@@ -383,12 +380,12 @@ function App() {
 
   return (
     <>
+      {viewingGame && multiplayerMode === 'online' && <MultiplayerSync />}
       <ScreenTransition screenKey={screenKey}>
-        <Suspense fallback={<div className="landing landing--splash"><BrandMark /></div>}>
+        <Suspense fallback={<Splash />}>
           {screen}
         </Suspense>
       </ScreenTransition>
-      <ActiveModifierChip />
       <Suspense fallback={null}>{account}</Suspense>
       <Suspense fallback={null}>{settings}</Suspense>
       {replaceConfirmation}

@@ -127,8 +127,8 @@ const RAW_NATIONAL: Array<Omit<NationalGroup, 'maxRungs'>> = [
   { id: 'Gun Lobby',        turnBonus: 30, rungCost: 55 },
   { id: 'Youth Vote',       turnBonus: 30, rungCost: 55 },
   { id: 'Big Conservative', turnBonus: 50, rungCost: 90 },
-  { id: 'Environmental',    turnBonus: 50, rungCost: 90, label: 'Labour and Environment' },
-  { id: "Women's Vote",     turnBonus: 40, rungCost: 80, label: 'Womens Movement' },
+  { id: 'Environmental',    turnBonus: 50, rungCost: 90, label: 'Labor and Environment' },
+  { id: "Women's Vote",     turnBonus: 40, rungCost: 80, label: "Women's Movement" },
 ];
 
 export const NATIONAL_GROUPS: NationalGroup[] = RAW_NATIONAL.map((g) => ({

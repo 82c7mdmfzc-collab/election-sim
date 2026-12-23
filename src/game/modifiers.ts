@@ -33,17 +33,17 @@ export const CRAZY_MODE_END_MS = Date.parse('2026-08-21T00:00:00Z'); // through 
 
 export const MODIFIERS: readonly ModifierDef[] = [
   // ── Numeric tweaks ─────────────────────────────────────────────────────────
-  { id: 'coalition_windfall', name: 'Coalition Windfall', description: 'Coalition payouts are doubled.', effect: { coalitionPayoutMult: 2 } },
-  { id: 'megastate_fire_sale', name: 'Megastate Fire Sale', description: 'CA, FL, TX & NY rungs cost 25% less.', effect: { megastateCostMult: 0.75 } },
-  { id: 'grassroots', name: 'Grassroots', description: 'Every non-megastate rung costs 20% less.', effect: { nonMegastateCostMult: 0.8 } },
-  { id: 'war_chest', name: 'War Chest', description: 'Everyone starts with +$400k.', effect: { startingCashBonus: 400 } },
-  { id: 'lobby_frenzy', name: 'Lobby Frenzy', description: 'National lobby bonuses are doubled.', effect: { nationalBonusMult: 2 } },
-  { id: 'high_turnout', name: 'High Turnout', description: 'Campaign income is 50% higher.', effect: { incomeMult: 1.5 } },
-  { id: 'snap_election', name: 'Snap Election', description: 'The election can fire from turn 6.', effect: { electionStartTurn: 6 } },
-  { id: 'landslide_line', name: 'Landslide Line', description: 'Only 250 electoral votes are needed to win.', effect: { winThreshold: 250 } },
+  { id: 'coalition_windfall', name: 'Coalition Windfall', description: 'Coalitions pay double.', effect: { coalitionPayoutMult: 2 } },
+  { id: 'megastate_fire_sale', name: 'Megastate Fire Sale', description: 'California, Florida, Texas and New York cost 25% less.', effect: { megastateCostMult: 0.75 } },
+  { id: 'grassroots', name: 'Grassroots', description: 'Every state except the big four costs 20% less.', effect: { nonMegastateCostMult: 0.8 } },
+  { id: 'war_chest', name: 'War Chest', description: 'Everyone starts with $400k more.', effect: { startingCashBonus: 400 } },
+  { id: 'lobby_frenzy', name: 'Lobby Frenzy', description: 'National networks pay double.', effect: { nationalBonusMult: 2 } },
+  { id: 'high_turnout', name: 'High Turnout', description: 'Everyone earns 50% more each round.', effect: { incomeMult: 1.5 } },
+  { id: 'snap_election', name: 'Snap Election', description: 'Election Day comes three rounds early.', effect: { electionStartTurn: 6 } },
+  { id: 'landslide_line', name: 'Landslide Line', description: 'Only 250 votes are needed to win.', effect: { winThreshold: 250 } },
   // ── New mechanics ──────────────────────────────────────────────────────────
-  { id: 'ground_game', name: 'Ground Game', description: 'No entry cap — buy as many rungs as you can afford on a state’s first turn.', isNewMechanic: true, effect: { entryCapLifted: true } },
-  { id: 'october_surprise', name: 'October Surprise', description: 'Each round, the tightest race loses a rung for its leader.', isNewMechanic: true, effect: { octoberSurprise: true } },
+  { id: 'ground_game', name: 'Ground Game', description: 'No entry limit. Buy as much influence as you can afford in a new state.', isNewMechanic: true, effect: { entryCapLifted: true } },
+  { id: 'october_surprise', name: 'October Surprise', description: 'Each round, the leader of the tightest race loses one influence.', isNewMechanic: true, effect: { octoberSurprise: true } },
 ];
 
 export const MODIFIER_MAP: Record<string, ModifierDef> =

@@ -17,7 +17,7 @@ export function Screen({ title, onBack, right, children, className = '' }: { tit
 
 export function Pick<T extends string | number | null>({ label, value, options, onPick }: { label: string; value: T; options: readonly { value: T; label: string }[]; onPick: (v: T) => void }) {
   return (
-    <div className="pick" role="group" aria-label={label}>
+    <div className={`pick${options.reduce((n, o) => n + o.label.length, 0) > 16 ? ' pick--wide' : ''}`} role="group" aria-label={label}>
       <span>{label}</span>
       <div>{options.map((o) => <button key={String(o.value)} type="button" aria-pressed={o.value === value} onClick={() => { AudioManager.play('click'); onPick(o.value); }}>{o.label}</button>)}</div>
     </div>

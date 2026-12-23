@@ -19,6 +19,9 @@ import {
   isReducedMotion, setReducedMotion,
   isColorblindMode, setColorblindMode,
 } from '../utils/localPrefs';
+import { Modal } from './ui/Modal';
+import { HowToPlayPanel } from './HowToPlayPanel';
+import { PRIVACY_URL, SOCIAL_DISCORD_URL, SOCIAL_INSTAGRAM_URL, TERMS_URL, openExternal } from '../utils/openExternal';
 import { SfxVolumeBar, MusicVolumeBar } from './MuteButton';
 import { AccountDeletionSection } from './AccountDeletionSection';
 import { nativeRewardedAdsAvailable, showAdPrivacyOptions } from '../utils/rewardedAds';
@@ -63,6 +66,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
   const [signingOut, setSigningOut] = useState(false);
   const [privacyStatus, setPrivacyStatus] = useState<string | null>(null);
   const [openingPrivacy, setOpeningPrivacy] = useState(false);
+  const [help, setHelp] = useState(false);
   const { closing, requestClose } = useDismissable(onClose);
 
   useEffect(() => {
@@ -137,6 +141,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
           <button type="button" className="howto__close" onClick={close} aria-label="Close"><CloseIcon size={18} /></button>
         </div>
 
+        <div className="settings-cols"><div>
         <div className="settings-section settings-section--account">
           <div className="settings-section__title">Account</div>
           {signedIn ? (
@@ -178,6 +183,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
           <MusicVolumeBar />
         </div>
 
+        </div><div>
         <div className="settings-section">
           <div className="settings-section__title">Accessibility</div>
           {native && (
@@ -195,11 +201,22 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
             onChange={toggleMotion}
           />
           <ToggleRow
-            label="Colorblind-safe colors"
-            hint="A distinct palette for player seats and the map."
+            label="Color-blind colors"
+            hint="A clearer palette for players and the map."
             checked={cb}
             onChange={toggleColorblind}
           />
+        </div>
+
+        <div className="settings-section">
+          <div className="settings-section__title">Help and community</div>
+          <div className="settings-links">
+            <button type="button" className="btn" onClick={() => { AudioManager.play('click'); setHelp(true); }}>How to play</button>
+            <button type="button" className="btn" onClick={() => void openExternal(SOCIAL_DISCORD_URL)}>Discord</button>
+            <button type="button" className="btn" onClick={() => void openExternal(SOCIAL_INSTAGRAM_URL)}>Instagram</button>
+            <button type="button" className="btn" onClick={() => void openExternal(PRIVACY_URL)}>Privacy</button>
+            <button type="button" className="btn" onClick={() => void openExternal(TERMS_URL)}>Terms</button>
+          </div>
         </div>
 
         {nativeRewardedAdsAvailable() && (
@@ -216,7 +233,9 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
             <span className="settings-toggle__hint" role="status">{privacyStatus}</span>
           </div>
         )}
+        </div></div>
       </div>
+      {help && <Modal label="How to play" onClose={() => setHelp(false)} panelClassName="help-overlay__panel"><HowToPlayPanel onClose={() => setHelp(false)} /></Modal>}
     </div>
   );
 }

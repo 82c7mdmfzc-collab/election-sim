@@ -1,11 +1,13 @@
 import { buildPlan } from './plan';
 import { CANDIDATE_MAP } from './candidates';
+import { candidateForRules } from './candidateRules';
+import { stampRules } from './rules';
 import { createInitialGameStateFromPlayers, playerFromCandidate } from './statesData';
 import { STATE_GROUPS } from './config';
 import type { LobbyGameState, PendingPurchase, PlayerState, PurchaseIntent, WaitingLobbyState } from './types';
 
 const MAX_INTENTS_PER_TURN = 100;
-const ALLOWED_TURN_LIMITS = new Set([30, 60, 120]);
+const ALLOWED_TURN_LIMITS = new Set([30, 60, 90, 120]);
 const ALLOWED_BOT_DIFFICULTIES = new Set(['easy', 'medium', 'hard', 'impossible']);
 
 function isPlanKind(v: unknown): v is PurchaseIntent['kind'] {
@@ -81,7 +83,9 @@ export function buildLobbyGameStateFromWaiting(
   waiting: WaitingLobbyState,
   nowMs = Date.now(),
   turnTimeLimitSec: number | null = null,
+  matchSeed = 0,
 ): LobbyGameState | null {
+  const v2 = waiting.rulesVersion === 2;
   if (!Array.isArray(waiting.players) || waiting.players.length < 2 || waiting.players.length > 4) {
     return null;
   }
@@ -94,7 +98,7 @@ export function buildLobbyGameStateFromWaiting(
     if (!candidate || seenCandidates.has(wp.candidateId)) return null;
     if (typeof wp.id !== 'string' || typeof wp.name !== 'string') return null;
     seenCandidates.add(wp.candidateId);
-    const base = playerFromCandidate(candidate, { id: wp.id, name: wp.name });
+    const base = playerFromCandidate(candidateForRules(candidate, v2 ? 2 : 1), { id: wp.id, name: wp.name });
     if (wp.isBot) {
       if (!wp.botDifficulty || !ALLOWED_BOT_DIFFICULTIES.has(wp.botDifficulty)) return null;
       players.push({ ...base, isBot: true, botDifficulty: wp.botDifficulty });
@@ -104,6 +108,7 @@ export function buildLobbyGameStateFromWaiting(
   }
 
   const core = createInitialGameStateFromPlayers(players);
+  if (v2) stampRules(core, waiting.mode === 'quick' ? 'quick' : 'standard', matchSeed);
   const limit = normalizeTurnTimeLimit(turnTimeLimitSec);
   return {
     ...core,

@@ -274,7 +274,38 @@ as $$
   limit 1;
 $$;
 
+-- Older clients call this one, so it leaves out rooms they could not join.
 create or replace function public.list_public_lobbies()
+returns table (
+  id uuid,
+  room_code text,
+  is_public boolean,
+  status text,
+  player_count integer,
+  game_state jsonb,
+  created_at timestamptz,
+  updated_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select l.id, l.room_code, l.is_public, l.status, l.player_count, l.game_state, l.created_at, l.updated_at
+  from public.lobbies l
+  where l.status = 'waiting' and l.is_public = true
+    and coalesce(l.game_state->>'rulesVersion', '1') = '1'
+    and (l.host_uid is null or l.host_uid <> auth.uid())
+    and not exists (
+      select 1 from public.lobby_participants lp
+      where lp.lobby_id = l.id and lp.auth_uid = auth.uid()
+    )
+  order by l.created_at desc
+  limit 20;
+$$;
+
+-- Rules 2.0 clients can play both rule sets, so they see every open room.
+create or replace function public.list_public_lobbies_v2()
 returns table (
   id uuid,
   room_code text,
@@ -393,6 +424,15 @@ begin
     'players', jsonb_build_array(v_host)
   );
 
+  -- Rules 2.0: stamped only when the host's client asks for it, so an older host
+  -- still gets the rules it can play. Anything unrecognised means the old rules.
+  if p_game_state->>'rulesVersion' = '2' then
+    v_state := v_state || jsonb_build_object(
+      'rulesVersion', 2,
+      'mode', case when p_game_state->>'mode' = 'quick' then 'quick' else 'standard' end
+    );
+  end if;
+
   -- Crazy Mode only honored before the Aug-20 cutoff (server-enforced).
   v_crazy := coalesce((p_game_state->>'crazyMode')::boolean, false)
              and now() < timestamptz '2026-08-21 00:00:00+00';
@@ -444,6 +484,12 @@ begin
 
   if v_state is null then raise exception 'lobby not found'; end if;
   if v_status <> 'waiting' then raise exception 'lobby not joinable'; end if;
+
+  -- A Rules 2.0 room only takes clients that know those rules. Older apps read
+  -- UPDATE_REQUIRED as "please update", which is exactly the right message.
+  if v_state->>'rulesVersion' = '2' and coalesce(p_player->>'rulesVersion', '1') <> '2' then
+    raise exception 'UPDATE_REQUIRED' using errcode = 'P0001';
+  end if;
 
   if exists (
     select 1 from public.lobbies
@@ -820,6 +866,8 @@ revoke execute on function public.find_lobby_by_code(text) from public, anon;
 grant execute on function public.find_lobby_by_code(text)                         to authenticated;
 revoke execute on function public.list_public_lobbies() from public, anon;
 grant execute on function public.list_public_lobbies()                            to authenticated;
+revoke execute on function public.list_public_lobbies_v2() from public, anon;
+grant execute on function public.list_public_lobbies_v2()                         to authenticated;
 revoke execute on function public.create_lobby(text, boolean, integer, jsonb) from public, anon;
 grant execute on function public.create_lobby(text, boolean, integer, jsonb)      to authenticated;
 revoke execute on function public.join_lobby_player(uuid, jsonb) from public, anon;

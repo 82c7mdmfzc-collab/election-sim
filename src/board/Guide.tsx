@@ -28,7 +28,7 @@ export function useGuide(meId: string, view: RailView): { tip: Tip | null; close
     if (store.turn === 1) {
       if (!planned) tip = inState
         ? { id: 'one', title: 'Buy influence', text: 'Most influence leads the state and gets its votes. Tap +1.' }
-        : { id: 'state', title: 'Win 270 electoral votes', text: 'Every state shows its votes. Start with a pale one: tap Ohio.', states: ['OH'] };
+        : { id: 'state', title: 'Win 270 electoral votes', text: 'The number on each state is its votes. Tap Ohio to start.', states: ['OH'] };
       else if (planned < 3) tip = { id: 'more', title: 'Spread out', text: 'Your rival is planning in secret too. Put influence in two or three states.' };
       else tip = { id: 'commit', title: 'Lock it in', text: 'Plans are revealed together. Tap Commit when you are ready.' };
     } else if (store.turn === 2) {

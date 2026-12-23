@@ -1,4 +1,6 @@
 export type PlayerId = string;
+import type { Ruleset } from './rules';
+
 export type StateId = string;
 export type StateGroupId = string;
 export type NationalGroupId = string;
@@ -118,7 +120,7 @@ export interface GameState {
   /** Votes per player after each round: results graph and replay. */
   history?: RoundRecord[];
   /** Balance experiments only; never set by the app or the server. */
-  rulesOverride?: Partial<import('./rules').Ruleset>;
+  rulesOverride?: Partial<Ruleset>;
 }
 
 /**
@@ -307,6 +309,9 @@ export interface WaitingLobbyState {
   playerCount: number;
   hostPlayerId: string;
   players: WaitingPlayer[];
+  /** Rules the match will use. Absent means the original rules (older clients and servers). */
+  rulesVersion?: 1 | 2;
+  mode?: 'standard' | 'quick';
   /** Host opted into "Crazy Mode" (2 guaranteed modifiers). Read by create_lobby. */
   crazyMode?: boolean;
 }

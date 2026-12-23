@@ -7,7 +7,6 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AudioManager } from '../utils/audioManager';
 import { HowToPlayPanel } from './HowToPlayPanel';
-import { HelpIcon } from './icons';
 
 export function HelpButton() {
   const [open, setOpen] = useState(false);
@@ -17,15 +16,7 @@ export function HelpButton() {
 
   return (
     <>
-      <button
-        type="button"
-        className="help-btn"
-        onClick={show}
-        aria-label="How to play"
-        title="How to play"
-      >
-        <HelpIcon size={18} />
-      </button>
+      <button type="button" className="menu-btn" onClick={show}>How to play</button>
       {open && createPortal(
         // Portal to <body>: mounted inside the in-game options sheet, which uses a
         // CSS transform — a transformed ancestor traps position:fixed children, so

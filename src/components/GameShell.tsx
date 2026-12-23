@@ -8,16 +8,9 @@ import { WaitingOnPlayers } from './WaitingOnPlayers';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useGameStore } from '../game/store';
 import { useTurnTimer } from '../game/useTurnTimer';
-import { useMultiplayerSync } from '../hooks/useMultiplayerSync';
 import { useBotDriver } from '../hooks/useBotDriver';
 import { useConnectionStatus } from '../utils/connectionStatus';
 
-// Null-render wrapper so useMultiplayerSync respects rules-of-hooks
-// (hooks cannot be called conditionally, so we conditionally render this component).
-function MultiplayerSyncEffect() {
-  useMultiplayerSync();
-  return null;
-}
 
 // Slim banner over the board while the Realtime channel is re-establishing, so
 // a connection blip reads as "reconnecting" instead of a silently frozen turn.
@@ -41,7 +34,6 @@ export function GameShell({ onHome, onNewGame }: { onHome: () => void; onNewGame
 
   return (
     <div className="shell" data-sfx="none">
-      {multiplayerMode === 'online' && <MultiplayerSyncEffect />}
       {multiplayerMode === 'online' && <ConnectionBanner />}
 
       <Board timer={timer} menu={{ onHome, onAbandon: () => setConfirmExit('abandon'), onNewGame: () => setConfirmExit('new') }} />
