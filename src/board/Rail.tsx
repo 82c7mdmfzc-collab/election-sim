@@ -1,290 +1,82 @@
 /**
- * The command rail: one fixed column that always shows money and Commit, with the
- * middle swapping between the plan, a state, coalitions, networks and campaigns.
- * Nothing ever covers the map.
+ * The rail: one fixed column that always shows money and End Turn, with the middle
+ * swapping between the plan, a state, coalitions, networks, finances and campaigns.
+ * Nothing in it ever covers the map.
  */
-import { Emblem } from '../ui/Emblem';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ARCHETYPES, abilityOf } from '../game/abilities';
-import { CANDIDATE_MAP, groupImageUrl } from '../game/candidates';
-import {
-  NATIONAL_BONUS_MIN_RUNGS, NATIONAL_GROUPS, STATE_GROUPS, STATE_GROUPS_BY_STATE, STATE_GROUP_MAP,
-  groupDisplayName, minRungsForDominance,
-} from '../game/config';
-import { bestAffinityForState, calcStateCost, groupDominanceProgress, maxBuyableThisTurn } from '../game/engine';
-import { planModifiers, quoteMove } from '../game/plan';
+import { useEffect, useRef, useState } from 'react';
+import { abilityOf, archetypeFor } from '../game/abilities';
+import { incomeForecast, notices, type Notice } from '../game/advice';
+import { CANDIDATE_MAP } from '../game/candidates';
+import { NATIONAL_GROUPS, STATE_GROUPS, STATE_GROUP_MAP, groupDisplayName } from '../game/config';
 import type { Headline } from '../game/headlines';
 import { personalityOf } from '../game/personalities';
-import { roundsToElection, rulesFor, secureAt } from '../game/rules';
+import { electionOutlook, roundsToElection, rulesFor } from '../game/rules';
 import { STATE_MAP } from '../game/statesData';
-import { useElectoralResult, useGameStore, usePlayerColors } from '../game/store';
+import { useGameStore, usePlayerColors } from '../game/store';
 import type { PendingPurchase, PlanKind, PlayerState } from '../game/types';
 import type { TurnTimerState } from '../game/useTurnTimer';
-import { AudioManager } from '../utils/audioManager';
-import { haptic } from '../utils/haptics';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
 import { HelpButton } from '../components/HelpButton';
 import { MusicVolumeBar, SfxVolumeBar } from '../components/MuteButton';
 import { Portrait } from '../components/Portrait';
-import { CloseIcon, UndoIcon, StarIcon } from '../components/icons';
-import { brightOf, inkOf, money } from '../ui/ink';
-import { reasonText } from './reasons';
-import { useCanPlan, useFunds, usePlan } from './useBoard';
+import { BoltIcon, BreakIcon, CloseIcon, CoalitionIcon, FinanceIcon, NetworkIcon, ShieldIcon, TargetIcon } from '../components/icons';
+import { headOf } from '../ui/cast';
+import { inkVars, money } from '../ui/ink';
+import { AudioManager } from '../utils/audioManager';
+import { haptic } from '../utils/haptics';
+import { CoalitionsPanel, FinancePanel, NetworksPanel } from './MoneyPanels';
+import { StatePanel } from './StatePanel';
+import type { Tip } from './useGuide';
+import { lastName, nameOf, useCanPlan, useFunds, useMove, usePlan, useRace } from './useBoard';
+import { Head, type Go, type RailView } from './parts';
 
-export type RailView =
-  | { kind: 'plan' } | { kind: 'state'; id: string } | { kind: 'coalitions'; id?: string }
-  | { kind: 'networks' } | { kind: 'player'; id: string } | { kind: 'ability' } | { kind: 'menu' };
-
-const first = (name: string) => name.split(' ').slice(-1)[0];
-
-function Head({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children?: ReactNode }) {
-  return (
-    <div className="rl-head">
-      <div className="rl-title"><strong>{title}</strong>{sub && <span>{sub}</span>}</div>
-      {children}
-      <button type="button" className="rl-x" onClick={onClose} aria-label="Back to plan"><CloseIcon size={18} /></button>
-    </div>
-  );
-}
-
-/** Repeats while held, so ten influence is one long press rather than ten taps. */
-function HoldButton({ onStep, disabled, className, children, label }: { onStep: () => boolean; disabled?: boolean; className: string; children: ReactNode; label: string }) {
-  const timer = useRef<number>(0);
-  const stepRef = useRef(onStep);
-  useEffect(() => { stepRef.current = onStep; });
-  const held = useRef(false);
-  const stop = () => window.clearTimeout(timer.current);
-  useEffect(() => stop, []);
-  const loop = (wait: number) => { timer.current = window.setTimeout(() => { held.current = true; if (stepRef.current()) loop(150); }, wait); };
-  return (
-    <button type="button" className={className} disabled={disabled} aria-label={label}
-      onPointerDown={() => { held.current = false; loop(420); }} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
-      onClick={() => { stop(); if (!held.current) onStep(); held.current = false; }}>
-      {children}
-    </button>
-  );
-}
-
-function useMove() {
-  const allocate = useGameStore((s) => s.allocate);
-  return (kind: PlanKind, id: string, n: number): boolean => {
-    const r = allocate(kind, id, n);
-    if (r.ok) { AudioManager.play('buy'); haptic(n > 1 ? 'medium' : 'light'); } else { haptic('warning'); }
-    return r.ok;
-  };
-}
-
-// ── State ────────────────────────────────────────────────────────────────────
-
-function StateView({ id, me, onClose, onCoalition }: { id: string; me: PlayerState; onClose: () => void; onCoalition: (id: string) => void }) {
-  const store = useGameStore();
-  const colors = usePlayerColors();
-  const plan = usePlan(me.id);
-  const funds = useFunds(me);
-  const can = useCanPlan();
-  const move = useMove();
-  const s = STATE_MAP[id];
-  const top = secureAt(store, s);
-  const carry = minRungsForDominance(id, s.electoralVotes);
-  const row = store.rungs[id] ?? {};
-  const have = row[me.id] ?? 0;
-  const planned = plan.reduce((a, p) => (p.kind === 'state' && p.targetId === id ? a + p.rungs : a), 0);
-  const at = have + planned;
-  const rivals = store.players.filter((p) => !p.eliminated && p.id !== me.id).sort((a, b) => (row[b.id] ?? 0) - (row[a.id] ?? 0));
-  const best = rivals[0] ? row[rivals[0].id] ?? 0 : 0;
-  const owner = store.securedBy[id];
-  const working = { ...me, nationalCash: funds.cash, groupWallets: funds.reserves };
-  const quote = (n: number) => quoteMove(store, working, plan, { kind: 'state', targetId: id, rungs: n });
-
-  const goals: { key: string; label: string; to: number }[] = [];
-  const add = (key: string, label: string, to: number) => {
-    const same = goals.find((g) => g.to === to);
-    if (same) { if (same.key !== 'one') same.label = `${same.label} + ${label.toLowerCase()}`; else goals.push({ key, label, to }); } else if (to > at) goals.push({ key, label, to });
-  };
-  if (best > 0 && at <= best) add('lead', 'Take lead', best + 1);
-  if (at < carry) add('carry', 'Carry', carry);
-  add('secure', 'Secure', top);
-  goals.sort((a, b) => a.to - b.to);
-  const mods = planModifiers(store, me.id, plan, id);
-  // A first visit is capped. Offer the cap itself instead of goals that cannot be bought yet.
-  const cap = have === 0 ? maxBuyableThisTurn(0, top, { ...mods, shortLadder: rulesFor(store).shortLadder }, id) : top - have;
-  const capped = have + cap < top;
-  if (capped) {
-    for (let i = goals.length - 1; i >= 0; i--) if (goals[i].to > have + cap) goals.splice(i, 1);
-    if (at < have + cap && !goals.some((g) => g.to === have + cap)) goals.push({ key: 'cap', label: 'First visit max', to: have + cap });
-  }
-  const one = quote(1);
-  const price = (n: number) => calcStateCost(id, s.baseCampaignCost, at, n, bestAffinityForState(me, id), mods);
-  const threat = rivals.find((p) => (row[p.id] ?? 0) > 0 && (row[p.id] ?? 0) >= at - 3);
-  const threatCost = threat ? calcStateCost(id, s.baseCampaignCost, row[threat.id], Math.max(1, at + 1 - row[threat.id]), bestAffinityForState(threat, id), mods) : 0;
-  const groups = STATE_GROUPS_BY_STATE[id] ?? [];
-  const reserve = groups.reduce((a, g) => a + (funds.reserves[g] ?? 0), 0);
-  const drawn = plan.filter((p) => p.kind === 'state' && p.targetId === id).reduce((a, p) => ({ total: a.total + p.cost, cash: a.cash + p.walletDraw.reduce((b, d) => b + (d.wallet === 'NATIONAL' ? d.amount : 0), 0) }), { total: 0, cash: 0 });
-
-  return (
-    <div className="rl-body rl-state">
-      <Head title={s.name} sub={<><b>{s.electoralVotes}</b> votes</>} onClose={onClose} />
-      <div className="tk" aria-label={`Influence out of ${top}`}>
-        {[me, ...rivals].map((p) => {
-          const n = row[p.id] ?? 0, mine = p.id === me.id;
-          return (
-            <div key={p.id} className={`tk-row${mine ? ' is-me' : ''}`} style={{ ['--ink' as string]: inkOf(colors[p.id]?.id ?? 'blue'), ['--bright' as string]: brightOf(colors[p.id]?.id ?? 'blue') }}>
-              <span className="tk-name">{mine ? 'You' : first(p.name)}</span>
-              <span className="tk-pips">
-                {Array.from({ length: top }, (_, i) => (
-                  <i key={i} className={`${i < n ? 'on' : mine && i < at ? 'plan' : ''}${i === carry - 1 ? ' carry' : ''}`} />
-                ))}
-              </span>
-              <span className="tk-n">{mine ? at : n}</span>
-            </div>
-          );
-        })}
-      </div>
-      {owner
-        ? <p className="rl-note rl-note--brass"><StarIcon size={14} /> Secured by {owner === me.id ? 'you' : store.players.find((p) => p.id === owner)?.name}. It cannot change hands.</p>
-        : (
-          <>
-            <div className="acts">
-              <HoldButton className="act act--one" disabled={!can || !one.ok} onStep={() => move('state', id, 1)} label={`Add one influence in ${s.name}${one.ok ? ` for ${money(one.purchase.cost)}` : ''}`}>
-                <span>+1</span><small>{one.ok || one.reason.startsWith('Insufficient') ? money(price(1)) : at >= top ? 'Full' : 'Next round'}</small>
-              </HoldButton>
-              {planned > 0
-                ? <button type="button" className="act act--undo" disabled={!can} onClick={() => { AudioManager.play('quit'); haptic('selection'); store.retractLastAllocation('state', id); }}><span><UndoIcon size={18} /></span><small>Undo</small></button>
-                : <span className="act act--ghost" aria-hidden />}
-              {goals.slice(0, 2).map((g) => {
-                const q = quote(g.to - at);
-                return (
-                  <button key={g.key} type="button" className={`act act--goal act--${g.key}`} disabled={!can || !q.ok} onClick={() => move('state', id, g.to - at)}>
-                    <span>{g.label}</span><small>{`+${g.to - at} · ${money(price(g.to - at))}`}</small>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="rl-note">
-              {capped && !drawn.total && <>First visit: up to {cap}. </>}
-              {drawn.total > 0
-                ? <>Paying {money(drawn.total)}{drawn.total > drawn.cash && <>, {money(drawn.total - drawn.cash)} of it from Reserves</>}</>
-                : threat ? null : reserve > 0 ? <>{money(reserve)} in Reserves can be spent here</> : best === 0 && at === 0 ? <>Nobody is here yet</> : null}
-              {threat && <span className="rl-risk">{drawn.total > 0 ? '. ' : ''}{first(threat.name)} can pass you for {money(threatCost)}</span>}
-            </p>
-          </>
-        )}
-      <div className="rl-chips">
-        {groups.map((g) => <button key={g} type="button" onClick={() => onCoalition(g)}>{groupDisplayName(STATE_GROUP_MAP[g])}</button>)}
-      </div>
-    </div>
-  );
-}
-
-// ── Coalitions and networks ──────────────────────────────────────────────────
-
-function Bars({ values, need, colors }: { values: [string, number][]; need: number; colors: ReturnType<typeof usePlayerColors> }) {
-  return (
-    <span className="bars">
-      {values.map(([id, v]) => <i key={id} style={{ width: `${Math.min(100, (v / need) * 100)}%`, background: inkOf(colors[id]?.id ?? 'blue') }} />)}
-    </span>
-  );
-}
-
-function CoalitionsView({ focus, me, onFocus, onClose }: { focus?: string; me: PlayerState; onFocus: (id?: string) => void; onClose: () => void }) {
-  const store = useGameStore();
-  const colors = usePlayerColors();
-  const funds = useFunds(me);
-  const mult = rulesFor(store).coalitionMult;
-  const live = store.players.filter((p) => !p.eliminated);
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }); }, [focus]);
-  return (
-    <div className="rl-body">
-      <Head title="Coalitions" sub="Carry most of the votes to earn every round" onClose={onClose} />
-      <div className="rl-scroll">
-        {STATE_GROUPS.map((g) => {
-          const { evByPlayer, totalEV } = groupDominanceProgress(g, store.rungs, store.reachSeq, live);
-          const need = Math.floor(totalEV / 2) + 1;
-          const holder = store.stateGroupDominance[g.id];
-          const on = focus === g.id;
-          const pay = Math.round(g.bonusPayout * mult * (1 + (me.payoutModifiers[g.id] ?? 0)));
-          return (
-            <button key={g.id} type="button" ref={on ? ref : undefined} className={`grp${on ? ' is-on' : ''}`} aria-pressed={on} onClick={() => { AudioManager.play('click'); onFocus(on ? undefined : g.id); }}>
-              <img src={groupImageUrl('state', g.id)} alt="" loading="lazy" />
-              <span className="grp-name">{groupDisplayName(g)}</span>
-              <span className="grp-pay">{money(pay)}</span>
-              <Bars values={live.map((p) => [p.id, evByPlayer[p.id] ?? 0])} need={need} colors={colors} />
-              <span className="grp-sub">
-                {holder ? <em style={{ color: brightOf(colors[holder]?.id ?? 'blue') }}>{holder === me.id ? 'You hold it' : `${first(store.players.find((p) => p.id === holder)?.name ?? '')} holds it`}</em> : `${evByPlayer[me.id] ?? 0} of ${need} votes`}
-                {(funds.reserves[g.id] ?? 0) > 0 && <b>{money(funds.reserves[g.id])} reserve</b>}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function NetworksView({ me, onClose }: { me: PlayerState; onClose: () => void }) {
-  const store = useGameStore();
-  const colors = usePlayerColors();
-  const plan = usePlan(me.id);
-  const funds = useFunds(me);
-  const can = useCanPlan();
-  const move = useMove();
-  const mult = rulesFor(store).networkMult;
-  const live = store.players.filter((p) => !p.eliminated);
-  const working = { ...me, nationalCash: funds.cash, groupWallets: funds.reserves };
-  return (
-    <div className="rl-body">
-      <Head title="Networks" sub={`Lead with ${NATIONAL_BONUS_MIN_RUNGS}+ influence for cash each round`} onClose={onClose} />
-      <div className="rl-scroll">
-        {NATIONAL_GROUPS.map((g) => {
-          const row = store.natRungs[g.id] ?? {};
-          const planned = plan.reduce((a, p) => (p.kind === 'national' && p.targetId === g.id ? a + p.rungs : a), 0);
-          const q = quoteMove(store, working, plan, { kind: 'national', targetId: g.id, rungs: 1 });
-          const owner = store.natSecuredBy[g.id];
-          return (
-            <div key={g.id} className="grp grp--net">
-              <img src={groupImageUrl('national', g.id)} alt="" loading="lazy" />
-              <span className="grp-name">{groupDisplayName(g)}</span>
-              <span className="grp-pay">{money(Math.round(g.turnBonus * mult * (1 + (me.payoutModifiers[g.id] ?? 0))))}</span>
-              <Bars values={live.map((p) => [p.id, (row[p.id] ?? 0) + (p.id === me.id ? planned : 0)])} need={g.maxRungs} colors={colors} />
-              <span className="grp-sub">{owner ? <em>Secured</em> : <>You {(row[me.id] ?? 0) + planned} · best rival {Math.max(0, ...live.filter((p) => p.id !== me.id).map((p) => row[p.id] ?? 0))}</>}</span>
-              {!owner && (
-                <span className="grp-act">
-                  {planned > 0 && <button type="button" className="mini" disabled={!can} aria-label={`Undo ${groupDisplayName(g)}`} onClick={() => { AudioManager.play('quit'); store.retractLastAllocation('national', g.id); }}><UndoIcon size={16} /></button>}
-                  <HoldButton className="mini mini--add" disabled={!can || !q.ok} onStep={() => move('national', g.id, 1)} label={`Add one influence with ${groupDisplayName(g)}`}>+1 <small>{q.ok ? money(q.purchase.cost) : reasonText(q.reason)}</small></HoldButton>
-                </span>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
+export type { RailView } from './parts';
 
 // ── A campaign's public record ───────────────────────────────────────────────
 
-function PlayerView({ id, me, onClose }: { id: string; me: PlayerState; onClose: () => void }) {
+function CampaignPanel({ id, me, go, onClose }: { id: string; me: PlayerState; go: Go; onClose: () => void }) {
   const store = useGameStore();
   const colors = usePlayerColors();
-  const result = useElectoralResult();
+  const race = useRace();
   const p = store.players.find((x) => x.id === id)!;
   const c = CANDIDATE_MAP[p.candidateId];
+  const rules = rulesFor(store);
   const ab = abilityOf(p), used = store.abilityUsed?.[p.id];
+  const income = incomeForecast(store, id);
   const held = STATE_GROUPS.filter((g) => store.stateGroupDominance[g.id] === id);
-  const secured = Object.values(store.securedBy).filter((o) => o === id).length;
-  const v2 = rulesFor(store).version === 2;
   return (
-    <div className="rl-body rl-player" style={{ ['--ink' as string]: inkOf(colors[id]?.id ?? 'blue'), ['--bright' as string]: brightOf(colors[id]?.id ?? 'blue') }}>
+    <div className="rl-body" style={inkVars(colors[id]?.id)}>
       <Head title={p.name} sub={p.isBot ? `${personalityOf(p.candidateId).name} · ${p.botDifficulty}` : id === me.id ? 'Your campaign' : 'Rival campaign'} onClose={onClose} />
-      <div className="rl-scroll">
+      <div className="rl-scroll fin">
         <div className="pv-top">
-          <Portrait className="pv-face" src={c?.portraitUrl ?? ''} initials={c?.portrait ?? ''} name="" />
-          <dl><dt>Votes</dt><dd>{result.evByPlayer[id] ?? 0}</dd><dt>Secured</dt><dd>{secured}</dd><dt>Cash</dt><dd>{money(p.nationalCash)}</dd></dl>
+          <Portrait className="pv-face" src={headOf(p.candidateId)} initials={c?.portrait ?? ''} name="" />
+          <dl><div><dt>Held</dt><dd>{race[id].held}</dd></div><div><dt>Secured</dt><dd>{race[id].secured}</dd></div><div><dt>Cash</dt><dd>{money(p.nationalCash)}</dd></div><div><dt>Income</dt><dd>{money(income.total)}</dd></div></dl>
         </div>
-        {p.isBot && <p className="rl-note">{personalityOf(p.candidateId).blurb}</p>}
-        {v2 && <div className={`pv-ab${used ? ' is-used' : ''}`}><strong>{ab.name}</strong><span>{used ? 'Already used' : ARCHETYPES[ab.archetype].effect}</span>{!used && id !== me.id && <em>{ARCHETYPES[ab.archetype].counter}</em>}</div>}
-        <p className="rl-note">{held.length ? <>Holds {held.map((g) => groupDisplayName(g)).join(', ')}</> : 'Holds no coalitions'}</p>
+        <h4>Coalitions</h4>
+        {held.length ? <ul>{held.map((g) => (
+          <li key={g.id}><button type="button" onClick={() => go({ kind: 'coalitions', id: g.id })}><span>{groupDisplayName(g)}<small>{(p.groupWallets[g.id] ?? 0) > 0 ? `${money(p.groupWallets[g.id])} unspent` : 'Nothing unspent'}</small></span><b>{money(income.coalitions[g.id] ?? 0)}</b></button></li>
+        ))}</ul> : <p className="rl-note">None yet</p>}
+        {Object.keys(income.networks).length > 0 && <><h4>Networks</h4><ul>{Object.entries(income.networks).map(([g, n]) => <li key={g}><span>{groupDisplayName(NATIONAL_GROUPS.find((x) => x.id === g)!)}</span><b>{money(n)}</b></li>)}</ul></>}
+        {rules.abilities && <><h4>{ab.name}</h4><p className="rl-note">{used ? 'Already used.' : archetypeFor(ab.archetype, rules.version).effect}</p></>}
+      </div>
+    </div>
+  );
+}
+
+// ── The election ─────────────────────────────────────────────────────────────
+
+function ElectionPanel({ go, onClose }: { go: Go; onClose: () => void }) {
+  const store = useGameStore();
+  const look = electionOutlook(store)!;
+  return (
+    <div className="rl-body">
+      <Head title="The election" sub={look.live ? 'Every state is claimed' : `${look.entered} of 51 states claimed`} onClose={onClose} />
+      <div className="rl-scroll fin">
+        <p className="rl-note">{look.live
+          ? `At the start of each round there is a ${Math.round(look.chance * 100)}% chance the election is called. Everyone then gets one final round.`
+          : `Once any campaign has influence in every state, each new round has a ${Math.round(look.chance * 100)}% chance of being the last.`}</p>
+        <p className="rl-note">If a campaign secures 270 votes, the next round is the last. Round {look.limit} is the latest it can end.</p>
+        {look.untouched.length > 0 && <><h4>Untouched</h4><div className="st-list">{[...look.untouched].sort((a, b) => STATE_MAP[b].electoralVotes - STATE_MAP[a].electoralVotes).map((id) => <button key={id} type="button" onClick={() => go({ kind: 'state', id })}>{STATE_MAP[id].name}<b>{STATE_MAP[id].electoralVotes}</b></button>)}</div></>}
       </div>
     </div>
   );
@@ -292,35 +84,43 @@ function PlayerView({ id, me, onClose }: { id: string; me: PlayerState; onClose:
 
 // ── Plan ─────────────────────────────────────────────────────────────────────
 
-function AbilityCard({ me, onArm, armed }: { me: PlayerState; onArm: () => void; armed: boolean }) {
-  const store = useGameStore();
-  const can = useCanPlan();
-  const plan = usePlan(me.id);
-  if (!rulesFor(store).abilities) return null;
-  const ab = abilityOf(me);
-  const used = store.abilityUsed?.[me.id];
-  const planned = plan.find((p) => p.kind === 'ability');
-  if (used) return null;
+const NOTICE_ICON = { defend: ShieldIcon, win: TargetIcon, break: BreakIcon };
+function NoticeRow({ n, me, go }: { n: Notice; me: PlayerState; go: Go }) {
+  const players = useGameStore((s) => s.players);
+  const I = NOTICE_ICON[n.kind];
+  const name = groupDisplayName(STATE_GROUP_MAP[n.groupId]);
+  const sub = n.kind === 'win' ? `${money(n.route.cost)} to win. Pays ${money(n.pay)}`
+    : n.kind === 'break' ? `${money(n.route.cost)} to break ${lastName(nameOf(n.rival, me.id, players))}’s ${money(n.pay)}`
+    : `${nameOf(n.rival, me.id, players)} can break it for ${money(n.route.cost)}`;
   return (
-    <button type="button" className={`abil${planned ? ' is-planned' : ''}${armed ? ' is-armed' : ''}`} disabled={!can}
-      onClick={() => { if (planned) { AudioManager.play('quit'); store.cancelAllocation('ability', planned.targetId); } else { AudioManager.play('click'); onArm(); } }}>
-      <Emblem id={me.candidateId} />
-      <span><strong>{ab.name}</strong><small>{planned ? `${planned.targetId ? STATE_MAP[planned.targetId].name : 'Planned'}. Tap to cancel` : armed ? 'Choose a state on the map' : 'Once per campaign'}</small></span>
+    <button type="button" className={`notice notice--${n.kind}`} onClick={() => go({ kind: 'coalitions', id: n.groupId })}>
+      <I size={18} /><span><strong>{n.kind === 'defend' ? `Defend ${name}` : name}</strong><small>{sub}</small></span>
     </button>
   );
 }
 
-function AbilityView({ me, onClose, onUse }: { me: PlayerState; onClose: () => void; onUse: () => void }) {
-  const ab = abilityOf(me), a = ARCHETYPES[ab.archetype];
+function AbilityRow({ me, go }: { me: PlayerState; go: Go }) {
+  const store = useGameStore();
+  const can = useCanPlan();
+  const plan = usePlan(me.id);
+  if (!rulesFor(store).abilities || store.abilityUsed?.[me.id]) return null;
+  const planned = plan.find((p) => p.kind === 'ability');
   return (
-    <div className="rl-body rl-ability">
-      <Head title={ab.name} sub={a.label} onClose={onClose} />
-      <Emblem id={me.candidateId} big />
+    <button type="button" className={`abil${planned ? ' is-planned' : ''}`} disabled={!can}
+      onClick={() => { if (planned) { AudioManager.play('quit'); store.cancelAllocation('ability', planned.targetId); } else go({ kind: 'ability' }); }}>
+      <BoltIcon size={15} /><span>{abilityOf(me).name}</span><small>{planned ? `${planned.targetId ? STATE_MAP[planned.targetId].id : 'On'}. Cancel` : 'Once'}</small>
+    </button>
+  );
+}
+
+function AbilityPanel({ me, onClose, onUse }: { me: PlayerState; onClose: () => void; onUse: () => void }) {
+  const version = useGameStore((s) => s.rulesVersion);
+  const ab = abilityOf(me), a = archetypeFor(ab.archetype, version);
+  return (
+    <div className="rl-body">
+      <Head title={ab.name} sub="Once per campaign" onClose={onClose} />
       <p className="rl-lede">{a.effect}</p>
-      <p className="rl-note">You can use this once in the whole campaign.</p>
-      {a.target === 'state'
-        ? <p className="rl-pick">Tap a state on the map</p>
-        : <button type="button" className="act act--goal act--wide" onClick={onUse}><span>Use this round</span></button>}
+      {a.target === 'state' ? <p className="rl-pick">Choose a state on the map</p> : <button type="button" className="act act--goal act--wide" onClick={onUse}><span>Use this round</span></button>}
     </div>
   );
 }
@@ -336,10 +136,11 @@ function ClearPlan({ onClear }: { onClear: () => void }) {
   );
 }
 
-function PlanView({ me, armed, setView, onState, news, live }: { news: Headline | null; live: boolean; me: PlayerState; armed: boolean; setView: (v: RailView) => void; onState: (id: string) => void }) {
+function PlanPanel({ me, go, news, live, quiet }: { news: Headline | null; live: boolean; me: PlayerState; go: Go; quiet: boolean }) {
   const store = useGameStore();
   const plan = usePlan(me.id);
   const can = useCanPlan();
+  const v3 = rulesFor(store).version === 3;
   const rows = new Map<string, { kind: PlanKind; id: string; n: number; cost: number }>();
   for (const p of plan) {
     if (p.kind === 'ability') continue;
@@ -347,64 +148,70 @@ function PlanView({ me, armed, setView, onState, news, live }: { news: Headline 
     const r = rows.get(k) ?? { kind: p.kind, id: p.targetId, n: 0, cost: 0 };
     r.n += p.rungs; r.cost += p.cost; rows.set(k, r);
   }
+  const tips = v3 && !quiet && can ? notices(store, me.id, 3) : [];
   return (
-    <div className={`rl-body rl-plan${rows.size ? ' has-plan' : ''}`}>
-      <nav className="tabs">
-        <button type="button" onClick={() => setView({ kind: 'coalitions' })}><i className="ic ic--coal" aria-hidden />Coalitions</button>
-        <button type="button" onClick={() => setView({ kind: 'networks' })}><i className="ic ic--net" aria-hidden />Networks</button>
+    <div className="rl-body">
+      <nav className="tabs" aria-label="Campaign">
+        <button type="button" onClick={() => go({ kind: 'coalitions' })}><CoalitionIcon size={19} />Coalitions</button>
+        <button type="button" onClick={() => go({ kind: 'networks' })}><NetworkIcon size={19} />Networks</button>
+        <button type="button" onClick={() => go({ kind: 'money' })}><FinanceIcon size={19} />Finances</button>
       </nav>
-      <AbilityCard me={me} armed={armed} onArm={() => setView({ kind: 'ability' })} />
       {news && (
-        <button type="button" className={`news${live ? ' is-live' : ''}`} onClick={() => (news.kind === 'debate' ? onState(news.targetId) : setView({ kind: 'coalitions', id: news.targetId }))}>
+        <button type="button" className={`news${live ? ' is-live' : ''}`} onClick={() => go(news.kind === 'debate' ? { kind: 'state', id: news.targetId } : { kind: 'coalitions', id: news.targetId })}>
           <b>{live ? 'This round' : 'Next round'}</b>{news.short}
         </button>
       )}
-      <div className="rl-scroll plan">
-        {rows.size === 0
-          ? <p className="plan-empty">{can ? <>Tap a state<br />to campaign there</> : 'No moves this round'}</p>
-          : [...rows.values()].map((r) => (
-            <div key={`${r.kind}${r.id}`} className="plan-row">
-              <button type="button" className="plan-main" onClick={() => (r.kind === 'state' ? onState(r.id) : setView({ kind: 'networks' }))}>
-                <b>+{r.n}</b><span>{r.kind === 'state' ? STATE_MAP[r.id].name : groupDisplayName(NATIONAL_GROUPS.find((g) => g.id === r.id)!)}</span><small>{money(r.cost)}</small>
-              </button>
-              {can && <button type="button" className="plan-x" aria-label={`Remove ${r.id} from the plan`} onClick={() => { AudioManager.play('quit'); store.cancelAllocation(r.kind, r.id); }}><CloseIcon size={14} /></button>}
-            </div>
-          ))}
+      <div className="rl-scroll">
+        {[...rows.values()].map((r) => (
+          <div key={`${r.kind}${r.id}`} className="plan-row">
+            <button type="button" className="plan-main" onClick={() => go(r.kind === 'state' ? { kind: 'state', id: r.id } : { kind: 'networks' })}>
+              <b>+{r.n}</b><span>{r.kind === 'state' ? STATE_MAP[r.id].name : groupDisplayName(NATIONAL_GROUPS.find((g) => g.id === r.id)!)}</span><small>{money(r.cost)}</small>
+            </button>
+            {can && <button type="button" className="plan-x" aria-label={`Remove ${r.id} from the plan`} onClick={() => { AudioManager.play('quit'); store.cancelAllocation(r.kind, r.id); }}><CloseIcon size={14} /></button>}
+          </div>
+        ))}
         {can && rows.size > 1 && <ClearPlan key={plan.length} onClear={() => store.clearPlan()} />}
+        {rows.size === 0 && !quiet && <p className="plan-empty">{can ? 'Tap a state to campaign there.' : 'No moves this round.'}</p>}
+        {tips.length > 0 && rows.size < 3 && <div className="notices">{tips.slice(0, 3 - rows.size).map((n) => <NoticeRow key={n.groupId} n={n} me={me} go={go} />)}</div>}
       </div>
+      <AbilityRow me={me} go={go} />
     </div>
   );
 }
 
-// ── Commit ───────────────────────────────────────────────────────────────────
+// ── End turn ─────────────────────────────────────────────────────────────────
 
-function Commit({ me, plan, unspent, timer }: { me: PlayerState; plan: PendingPurchase[]; unspent: number; timer: TurnTimerState }) {
+const ARM_MS = 400;
+function EndTurn({ me, plan, unspent, timer }: { me: PlayerState; plan: PendingPurchase[]; unspent: number; timer: TurnTimerState }) {
   const can = useCanPlan();
   const submitTurn = useGameStore((s) => s.submitTurn);
-  const left = useGameStore((s) => roundsToElection(s));
+  const last = useGameStore((s) => roundsToElection(s) === 1);
   const online = useGameStore((s) => s.multiplayerMode === 'online');
   const [ask, setAsk] = useState(false);
+  const askedAt = useRef(0);
   const spent = plan.reduce((a, p) => a + p.cost, 0);
-  // Ask once when most of the money is still in the bank. Otherwise one tap.
-  const wasteful = plan.length === 0 || unspent > spent;
-  useEffect(() => { if (!ask) return; const t = window.setTimeout(() => setAsk(false), 3200); return () => window.clearTimeout(t); }, [ask]);
-  if (!can) return <div className="commit is-done" role="status"><span className="commit-stamp">Committed</span><small>{online ? 'Waiting for the others' : 'Rivals are deciding'}</small></div>;
-  function go() {
-    if (wasteful && !ask) { haptic('warning'); setAsk(true); return; }
+  // Ask once when nothing is planned, or when most of the money would sit idle.
+  const wasteful = plan.length === 0 || unspent > spent * 2 || (last && unspent > spent);
+  useEffect(() => { if (!ask) return; const t = window.setTimeout(() => setAsk(false), 3500); return () => window.clearTimeout(t); }, [ask]);
+  if (!can) return <div className="commit is-done" role="status"><span>Turn ended</span><small>{online ? 'Waiting for the others' : 'Rivals are deciding'}</small></div>;
+  function press() {
+    if (wasteful && !ask) { haptic('warning'); askedAt.current = Date.now(); setAsk(true); return; }
+    // A double tap must not answer its own question.
+    if (ask && Date.now() - askedAt.current < ARM_MS) return;
     AudioManager.play('confirm'); haptic('heavy');
     submitTurn();
   }
   return (
-    <button type="button" className={`commit${plan.length ? ' is-ready' : ''}${ask ? ' is-asking' : ''}${timer.isUrgent ? ' is-urgent' : ''}`} onClick={go} data-player={me.id}>
-      <span>{ask ? (left === 1 ? 'Last round. Sure?' : 'Commit anyway?') : 'Commit'}</span>
-      <small>{ask ? `${money(unspent)} unspent` : timer.display ? timer.display : plan.length ? money(spent) : 'Nothing planned'}</small>
+    <button type="button" className={`commit${plan.length ? ' is-ready' : ''}${ask ? ' is-asking' : ''}${timer.isUrgent ? ' is-urgent' : ''}`} onClick={press} data-player={me.id}>
+      <span>{ask ? (plan.length ? 'End anyway?' : 'Spend nothing?') : last ? 'Final turn' : 'End turn'}</span>
+      <small>{ask ? `${money(unspent)} unspent` : timer.display ? timer.display : plan.length ? `${money(spent)} planned` : 'Nothing planned'}</small>
     </button>
   );
 }
 
 export interface MenuActions { onHome: () => void; onAbandon: () => void; onNewGame: () => void }
 
-function MenuView({ onClose, onHome, onAbandon, onNewGame }: MenuActions & { onClose: () => void }) {
+function MenuPanel({ onClose, onHome, onAbandon, onNewGame }: MenuActions & { onClose: () => void }) {
   const online = useGameStore((s) => s.multiplayerMode === 'online');
   return (
     <div className="rl-body rl-menu">
@@ -420,28 +227,40 @@ function MenuView({ onClose, onHome, onAbandon, onNewGame }: MenuActions & { onC
   );
 }
 
-export function Rail({ me, view, setView, timer, news, live, menu }: { menu: MenuActions; news: Headline | null; live: boolean; me: PlayerState; view: RailView; setView: (v: RailView) => void; timer: TurnTimerState }) {
+function TipCard({ tip, onNext, onOff }: { tip: Tip; onNext: () => void; onOff: () => void }) {
+  return (
+    <div className="tip" role="status" key={tip.id}>
+      <p><strong>{tip.title}</strong> {tip.text}</p>
+      <div><button type="button" onClick={onNext}>Got it</button><button type="button" onClick={onOff}>Turn off tips</button></div>
+    </div>
+  );
+}
+
+export function Rail({ me, view, setView, timer, news, live, menu, tip, onTip, onTipsOff }: { tip: Tip | null; onTip: () => void; onTipsOff: () => void; menu: MenuActions; news: Headline | null; live: boolean; me: PlayerState; view: RailView; setView: Go; timer: TurnTimerState }) {
   const plan = usePlan(me.id);
   const funds = useFunds(me);
   const cash = useAnimatedNumber(funds.cash, 220);
   const reserves = funds.total - funds.cash;
   const turn = useGameStore((s) => s.turn);
   const move = useMove();
-  const home = () => { AudioManager.play('click'); setView({ kind: 'plan' }); };
+  const close = () => { AudioManager.play('click'); setView({ kind: 'plan' }); };
   return (
     <aside className="rl" aria-label="Campaign desk">
-      <button type="button" className="till" onClick={() => setView({ kind: 'coalitions' })} aria-label={`${money(funds.cash)} cash, ${money(reserves)} in coalition reserves`}>
+      <button type="button" className="till" onClick={() => setView({ kind: 'money' })} aria-label={`${money(funds.cash)} cash and ${money(reserves)} in coalition reserves left. Open finances`}>
         <span><small>Cash</small><strong>{money(cash)}</strong></span>
         <span className={reserves ? '' : 'is-none'}><small>Reserves</small><strong>{money(reserves)}</strong></span>
       </button>
-      {view.kind === 'plan' && <PlanView news={news} live={live} me={me} armed={false} setView={setView} onState={(id) => setView({ kind: 'state', id })} />}
-      {view.kind === 'state' && <StateView key={view.id} id={view.id} me={me} onClose={home} onCoalition={(id) => setView({ kind: 'coalitions', id })} />}
-      {view.kind === 'coalitions' && <CoalitionsView focus={view.id} me={me} onFocus={(id) => setView({ kind: 'coalitions', id })} onClose={home} />}
-      {view.kind === 'networks' && <NetworksView me={me} onClose={home} />}
-      {view.kind === 'player' && <PlayerView id={view.id} me={me} onClose={home} />}
-      {view.kind === 'ability' && <AbilityView me={me} onClose={home} onUse={() => { if (move('ability', '', 0)) setView({ kind: 'plan' }); }} />}
-      {view.kind === 'menu' && <MenuView onClose={home} {...menu} />}
-      {view.kind !== 'menu' && <Commit key={`${turn}${me.id}`} me={me} plan={plan} unspent={funds.cash} timer={timer} />}
+      {tip && view.kind !== 'menu' && <TipCard tip={tip} onNext={onTip} onOff={onTipsOff} />}
+      {view.kind === 'plan' && <PlanPanel news={news} live={live} me={me} go={setView} quiet={!!tip} />}
+      {view.kind === 'state' && <StatePanel key={view.id} id={view.id} me={me} onClose={close} go={setView} />}
+      {view.kind === 'coalitions' && <CoalitionsPanel focus={view.id} me={me} go={setView} onClose={close} />}
+      {view.kind === 'networks' && <NetworksPanel me={me} onClose={close} />}
+      {view.kind === 'money' && <FinancePanel me={me} go={setView} onClose={close} />}
+      {view.kind === 'election' && <ElectionPanel go={setView} onClose={close} />}
+      {view.kind === 'player' && <CampaignPanel id={view.id} me={me} go={setView} onClose={close} />}
+      {view.kind === 'ability' && <AbilityPanel me={me} onClose={close} onUse={() => { if (move('ability', '', 0)) setView({ kind: 'plan' }); }} />}
+      {view.kind === 'menu' && <MenuPanel onClose={close} {...menu} />}
+      {view.kind !== 'menu' && <EndTurn key={`${turn}${me.id}`} me={me} plan={plan} unspent={funds.cash} timer={timer} />}
     </aside>
   );
 }

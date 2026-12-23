@@ -1,0 +1,25 @@
+/* The map, wherever it appears. */
+.mv { width: 100%; height: 100%; display: block; overflow: visible; touch-action: manipulation; }
+.mv-s path:first-child { stroke: #fff; stroke-width: 1.5; stroke-linejoin: round; transition: fill .22s var(--ease); cursor: pointer; }
+.mv-s { transition: opacity .18s; } .mv-s:focus { outline: none; } .mv-s:focus-visible path:first-child { stroke: var(--dark); stroke-width: 5; }
+.mv-s.is-dim { opacity: .2; }
+.mv-over path { fill: none; pointer-events: none; stroke-linejoin: round; }
+.mv-planline { stroke: var(--dark); stroke-width: 2.6; }
+.mv-halo { stroke: #fff; stroke-width: 9; } .mv-selected { stroke: var(--dark); stroke-width: 4.4; }
+.mv-news { stroke: var(--dark); stroke-width: 5; animation: hint 1.3s ease-in-out infinite alternate; } @keyframes hint { from { stroke-opacity: .2; } }
+.mv-lit { fill: #fff; opacity: .34; pointer-events: none; }
+.mv-labels { pointer-events: none; } .mv-labels .mv-card { pointer-events: auto; cursor: pointer; }
+.mv-l { transition: opacity .18s; } .mv-l.is-dim { opacity: .35; }
+.mv-l text { font-family: var(--font); font-weight: 750; font-stretch: 88%; text-anchor: middle; fill: var(--dark); }
+.mv-l .mv-ev { font-weight: 550; fill: #414b54; } .mv-l.on-ink > text { fill: #fff; } .mv-l.on-ink .mv-ev { fill: #fff; opacity: .86; } .mv-l.at-sea > text { fill: var(--dark); } .mv-l.at-sea .mv-ev { fill: #414b54; opacity: 1; }
+.mv-card { stroke: #fff; stroke-width: 1.5; transition: fill .22s var(--ease); } .mv-lead { stroke: #9aa5ad; stroke-width: 1.2; fill: none; }
+.mv-lock rect { fill: #fff; } .mv-lock path { fill: none; stroke: #fff; stroke-width: 1.7; }
+.mv-rival { stroke: #fff; stroke-width: 2.4; }
+.mv-plan { animation: pop .16s var(--ease); } .mv-plan rect { fill: var(--dark); stroke: #fff; stroke-width: 1.6; } .mv-l .mv-plan text { fill: #fff; font-weight: 800; } @keyframes pop { from { opacity: 0; } }
+.mv-fx { fill: none; } .mv-fx--flip { animation: flip .7s var(--ease) both; stroke: #fff; } @keyframes flip { from { stroke-width: 22; stroke-opacity: 1; } to { stroke-width: 2; stroke-opacity: 0; } }
+.mv-fx--secure { stroke: var(--dark); animation: lockin .7s var(--ease) both; } @keyframes lockin { 0% { stroke-width: 0; } 45% { stroke-width: 9; } to { stroke-width: 3; } }
+.mv-fx--clash { stroke: var(--dark); stroke-width: 5; stroke-dasharray: 10 8; animation: hint .22s linear 5 alternate; }
+.mv-fx--call { stroke: var(--dark); stroke-width: 5; animation: flip .9s var(--ease) both; }
+.is-aiming .mv-s:hover path:first-child { stroke: var(--dark); stroke-width: 4; } .is-locked .mv-s path { cursor: default; }
+.gm { display: block; } .gm path { fill: #4a535c; } .gm .on { fill: var(--text); }
+

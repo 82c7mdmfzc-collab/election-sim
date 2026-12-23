@@ -39,9 +39,8 @@ export interface ShareFramePalette {
 }
 
 export const SHARE_FRAME_PALETTES: Record<string, ShareFramePalette> = {
-  // `midnight` intentionally matches the original hard-coded share card, so the
-  // default rendering (and ShareCard.test.tsx) is byte-for-byte unchanged.
-  midnight: { bg: '#0b1220', accent: '#f59e0b', heading: '#f8fafc', subhead: '#facc15', neutral: '#334155' },
+  // `midnight` matches the card's own default palette.
+  midnight: { bg: '#16191d', accent: '#a3adb6', heading: '#f4f6f7', subhead: '#f4f6f7', neutral: '#3a424a' },
   patriot:  { bg: '#0a1a3f', accent: '#e23b4e', heading: '#ffffff', subhead: '#7db1ff', neutral: '#2a3a63' },
   gold:     { bg: '#16130a', accent: '#f5c451', heading: '#fff7e6', subhead: '#f5c451', neutral: '#3a3320' },
 };
@@ -50,7 +49,7 @@ export const DEFAULT_SHARE_FRAME_ID = 'midnight';
 
 export const COSMETICS: readonly CosmeticDef[] = [
   // ── share_frame (LIVE) ────────────────────────────────────────────────────────
-  { id: 'midnight', category: 'share_frame', name: 'Midnight',      description: 'The classic navy result card.',  unlockCost: 0 },
+  { id: 'midnight', category: 'share_frame', name: 'Midnight',      description: 'The standard charcoal result card.',  unlockCost: 0 },
   { id: 'patriot',  category: 'share_frame', name: 'Patriot',       description: 'Bold red-white-blue result card.', unlockCost: 3000 },
   { id: 'gold',     category: 'share_frame', name: 'Gold Standard', description: 'Black-tie gold result card.',     unlockCost: 3000 },
   { id: 'campaign_trail', category: 'share_frame', name: 'Campaign Trail', description: 'Season 1 exclusive result card.', unlockCost: 0, seasonExclusive: true },

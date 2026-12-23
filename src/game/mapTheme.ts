@@ -19,17 +19,17 @@ export type MapThemeId = 'classic' | 'theme_dusk' | 'theme_marble' | 'theme_midn
 export interface MapThemeDef {
   readonly id: MapThemeId;
   readonly name: string;
-  /** Paper colour of a state nobody has campaigned in. */
+  /** Colour of a state nobody has campaigned in. */
   readonly paper: string;
 }
 
 export const DEFAULT_MAP_THEME_ID: MapThemeId = 'classic';
 
 export const MAP_THEMES: Record<MapThemeId, MapThemeDef> = {
-  classic: { id: 'classic', name: 'War Room', paper: '#efe3c8' },
-  theme_dusk: { id: 'theme_dusk', name: 'Dusk', paper: '#e3c3b8' },
-  theme_marble: { id: 'theme_marble', name: 'Marble', paper: '#e6e8ec' },
-  theme_midnight_gold: { id: 'theme_midnight_gold', name: 'Midnight Gold', paper: '#cfae62' },
+  classic: { id: 'classic', name: 'Decision Desk', paper: '#cdd3d7' },
+  theme_dusk: { id: 'theme_dusk', name: 'Dusk', paper: '#d9c6c1' },
+  theme_marble: { id: 'theme_marble', name: 'Marble', paper: '#d5dadf' },
+  theme_midnight_gold: { id: 'theme_midnight_gold', name: 'Midnight Gold', paper: '#d3c69a' },
 };
 
 let activeThemeId: MapThemeId = DEFAULT_MAP_THEME_ID;

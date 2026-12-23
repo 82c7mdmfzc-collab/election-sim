@@ -54,6 +54,13 @@ export const ARCHETYPES: Record<AbilityArchetype, ArchetypeDef> = {
   },
 };
 
+/** Rules 3 changes one of them: restricted money may never become cash. */
+export function archetypeFor(archetype: AbilityArchetype, version: number | undefined): ArchetypeDef {
+  return version === 3 && archetype === 'machine'
+    ? { ...ARCHETYPES.machine, effect: 'Every coalition you control pays its reserve twice this round.' }
+    : ARCHETYPES[archetype];
+}
+
 export const ABILITIES: Record<string, AbilityDef> = {
   trump: { archetype: 'rally', name: 'Stadium Rally', call: 'Packs the stadium' },
   farage: { archetype: 'rally', name: 'Saloon Bar Tour', call: 'Buys the first round' },

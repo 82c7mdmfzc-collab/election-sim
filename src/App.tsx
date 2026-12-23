@@ -5,7 +5,8 @@ import './ui/pages.css';
 import { Friends, Home } from './screens/Home';
 import { pickRivals } from './screens/rivals';
 import { Intro } from './screens/Intro';
-import { Poster } from './ui/Art';
+import { Wordmark } from './ui/Wordmark';
+import { MapView } from './board/MapView';
 import { Screen } from './ui/Screen';
 import { CANDIDATE_MAP } from './game/candidates';
 import { getCareer } from './utils/career';
@@ -52,7 +53,7 @@ const Settings = lazy(() => import('./components/Settings').then((m) => ({ defau
 type AppMode = 'mode-select' | 'friends' | 'single' | 'online' | 'shop' | 'bot' | 'daily' | 'candidates' | 'career' | 'leaderboard' | 'season';
 type ShopSource = 'menu' | 'locked_candidate' | 'account';
 
-const Splash = () => <div className="splash"><strong>Elector</strong><span>Win the Electoral College</span></div>;
+const Splash = () => <div className="splash"><Wordmark size={40} /></div>;
 
 /** Sign-in wall for account-only features (the shop). */
 function GuestGate({ title, message, onBack, onSignIn }: {
@@ -293,8 +294,8 @@ function App() {
     // (accountChecked is true here), so this never flashes for existing accounts.
     screen = (
       <div className="hm hm--front">
-        <Poster candidateId="washington" ribbon="Elector" className="hm-poster" eager />
-        <section className="hm-play hm-name"><h1>Choose your username</h1><UsernameClaim /></section>
+        <section className="hm-desk hm-name"><Wordmark /><h1>Choose your username</h1><UsernameClaim /></section>
+        <section className="hm-scene" aria-hidden><div className="hm-map"><MapView tiles={{}} /></div></section>
       </div>
     );
     screenKey = 'username';

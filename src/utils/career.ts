@@ -26,7 +26,7 @@ export interface CareerData {
 }
 const EMPTY: CareerData = {
   games: [], medals: {}, challenges: [], versus: {}, best: { ev: 0, fastest: null, closest: null }, played: 0, won: 0,
-  setup: { candidateId: 'tooley', opponents: 1, difficulty: 'easy', mode: 'quick', timer: null },
+  setup: { candidateId: 'harris', opponents: 1, difficulty: 'easy', mode: 'quick', timer: null },
 };
 
 export function getCareer(): CareerData {

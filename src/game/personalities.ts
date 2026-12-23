@@ -11,11 +11,12 @@ export interface Personality {
   readonly deny: number;       // states a rival leads
   readonly secure: number;     // locking states for good
   readonly big: number;        // megastates
+  readonly national: number;   // networks, Rules 3 only
   /** Share of cash held back until the last three rounds. */
   readonly save: number;
 }
 
-const base = { spread: 1, coalition: 1, deny: 1, secure: 1, big: 1, save: 0 };
+const base = { spread: 1, coalition: 1, deny: 1, secure: 1, big: 1, national: 1, save: 0 };
 export const PERSONALITIES: Record<PersonalityId, Personality> = {
   groundswell: { ...base, id: 'groundswell', name: 'Groundswell', blurb: 'Turns up everywhere, holds nothing deeply.', spread: 1.3 },
   dealmaker: { ...base, id: 'dealmaker', name: 'Dealmaker', blurb: 'Builds coalitions first and spends the income.', coalition: 1.5 },

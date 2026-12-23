@@ -1,0 +1,12 @@
+# node scripts/e2/lab3.mjs cast 30 '{"mode":"quick"}'
+candidates medium    n=1350 
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.9 limit 0% | winner: secured 10.5 none 0%, coalitions 7.4 none 0%, networks 0.3; first coal r1.7 first secure r5.5
+   income base/coal/net 42%/55%/3% netPayback 5.7 | losses/game 2.6 with money 1.7 avg $47k
+   ecoLeadWins 84% voteLeadWins 74% comeback 19% lastLead 43% margin 178.5 | undecided 11.9 support 3.8 uncalled 7.2 first270 96% tiebreak 0% clinch 0% clashes 18.6 stops 9.5
+   tooley 49%  trump 51%  harris 50%  lincoln 53%  joe_biden 48%  ronald_reagan 51%  washington 51%  starmer 51%  farage 54%  jfk 42%
+candidates hard      n=1350 
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.7 limit 0% | winner: secured 12.2 none 1%, coalitions 7.4 none 0%, networks 0.1; first coal r1.6 first secure r4.6
+   income base/coal/net 43%/57%/0% netPayback 6.3 | losses/game 2.1 with money 1.4 avg $45k
+   ecoLeadWins 86% voteLeadWins 83% comeback 12% lastLead 37% margin 189.1 | undecided 13.7 support 5.2 uncalled 9.9 first270 96% tiebreak 0% clinch 0% clashes 23.9 stops 10.2
+   tooley 47%  trump 57%  harris 43%  lincoln 56%  joe_biden 50%  ronald_reagan 53%  washington 36%  starmer 49%  farage 57%  jfk 53%
+39.7s

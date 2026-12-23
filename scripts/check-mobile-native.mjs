@@ -154,7 +154,7 @@ async function assertNativeGameBoard(page, label) {
 
   // The country itself, not its container, has to fill the screen.
   const board = await page.evaluate(() => {
-    const m = document.querySelector('.mv-shadow').getBoundingClientRect();
+    const m = document.querySelector('.mv-states').getBoundingClientRect();
     return {
       share: (m.width * m.height) / (innerWidth * innerHeight),
       inside: m.left >= -1 && m.top >= -1 && m.right <= innerWidth + 1 && m.bottom <= innerHeight + 1,
@@ -167,8 +167,15 @@ async function assertNativeGameBoard(page, label) {
   if (!board.inside || board.share < 0.33) throw new Error(`${label}: map too small or cut off ${JSON.stringify(board)}`);
   if (board.label < 10.4) throw new Error(`${label}: smallest map label is ${board.label.toFixed(1)}px`);
 
-  // Money: tapping it opens reserves by coalition.
+  // Money: tapping it opens the whole budget.
   await page.click('.till');
+  await page.waitForSelector('.fin .is-sum', { visible: true, timeout: 2_000 });
+  await assertSidePanel(page, `${label}: finances`);
+  await assertNoDocumentScroll(page, `${label}: finances`);
+  const books = await page.$eval('.fin', (el) => el.textContent ?? '');
+  if (!/Cash/.test(books) || !/Fundraising\$\d/.test(books) || !/Income\$\d/.test(books)) throw new Error(`${label}: finances incomplete (${books.slice(0, 160)})`);
+  await page.click('.rl-x');
+  await clickByText(page, '.tabs button', 'Coalitions');
   await page.waitForSelector('.grp:not(.grp--net)', { visible: true, timeout: 2_000 });
   await assertSidePanel(page, `${label}: coalitions`);
   await assertNoDocumentScroll(page, `${label}: coalitions`);
@@ -176,14 +183,14 @@ async function assertNativeGameBoard(page, label) {
     const rows = [...document.querySelectorAll('.grp')];
     return {
       rows: rows.length,
-      icons: rows.filter((r) => { const i = r.querySelector('img'); return i && i.getBoundingClientRect().width > 0; }).length,
+      named: rows.filter((r) => (r.querySelector('.grp-name')?.textContent ?? '').length > 3).length,
       paid: rows.filter((r) => /\$\d/.test(r.querySelector('.grp-pay')?.textContent ?? '')).length,
-      standing: rows.filter((r) => /\d+ of \d+ votes|holds? it/i.test(r.querySelector('.grp-sub')?.textContent ?? '')).length,
+      standing: rows.filter((r) => /You \d+ of \d+|Yours/i.test(r.querySelector('.grp-sub')?.textContent ?? '')).length,
       bars: rows.map((r) => r.querySelectorAll('.bars > i').length),
     };
   });
   const players = await page.$$eval('.rb-seat', (els) => els.length);
-  if (groups.rows < 8 || groups.icons !== groups.rows || groups.paid !== groups.rows || groups.standing !== groups.rows) {
+  if (groups.rows < 8 || groups.named !== groups.rows || groups.paid !== groups.rows || groups.standing !== groups.rows) {
     throw new Error(`${label}: coalition rows incomplete ${JSON.stringify(groups)}`);
   }
   if (players < 2 || groups.bars.some((n) => n !== players)) {
@@ -228,11 +235,13 @@ async function assertNativeGameBoard(page, label) {
   if (!/Resume/i.test(resume)) throw new Error(`${label}: Home lost the campaign save (${resume})`);
   await wait(300);
   await assertNoDocumentScroll(page, `${label}: saved campaign Home`);
-  await clickByText(page, '.hm-second', 'New campaign');
+  await clickByText(page, '.hm-second', 'Single player');
   await page.waitForSelector('.su-match .btn--main', { visible: true, timeout: 3_000 });
   await wait(300);
-  const setup = await page.evaluate(() => ({ faces: document.querySelectorAll('.su-strip button').length, move: document.querySelector('.su-move')?.textContent ?? '', traits: document.querySelectorAll('.su-traits li').length }));
-  if (setup.faces !== 10 || !setup.move || setup.traits < 2) throw new Error(`${label}: candidate select incomplete ${JSON.stringify(setup)}`);
+  const setup = await page.evaluate(() => ({ faces: document.querySelectorAll('.su-strip button').length, plan: document.querySelector('.su-read')?.textContent ?? '', tabs: document.querySelectorAll('.su-tabs button').length }));
+  if (setup.faces !== 10 || !/Opening/.test(setup.plan) || setup.tabs < 3) throw new Error(`${label}: candidate select incomplete ${JSON.stringify(setup)}`);
+  await clickByText(page, '.su-tabs button', 'Strengths');
+  await page.waitForFunction(() => document.querySelectorAll('.su-traits li').length >= 2, { timeout: 2_000 });
   await assertControls(page, `${label}: candidate select`, ['.su-match .btn--main']);
   await assertNoDocumentScroll(page, `${label}: candidate select`);
   // Starting over a saved campaign must ask before replacing it.
@@ -259,7 +268,7 @@ async function checkViewport(browser, viewport) {
   await wait(300);
   await assertNoDocumentScroll(page, `${viewport.name}: Home`);
   await assertControls(page, `${viewport.name}: Home`, ['.hm-main', '.hm-gear', '.hm-nav button']);
-  await clickByText(page, '.hm-second', 'New campaign');
+  await clickByText(page, '.hm-second', 'Single player');
   await page.waitForSelector('.su-match .btn--main', { visible: true, timeout: 3_000 });
   await wait(300);
   await page.click('.su-match .btn--main');

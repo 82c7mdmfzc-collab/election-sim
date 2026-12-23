@@ -1,18 +1,21 @@
-/* The War Room Table: ink-navy room, ivory paper, one vermilion action colour,
-   brass only for things that are permanent. */
+/* The Decision Desk: a light map, charcoal controls, and campaign colour as the only accent. */
 @font-face {
-  font-family: 'Alfa Slab One'; font-weight: 400; font-display: swap;
-  src: url('/fonts/alfa-slab-one-400.woff2') format('woff2');
+  font-family: 'Archivo'; font-weight: 400 900; font-stretch: 75% 100%; font-display: swap;
+  src: url('/fonts/archivo-var.woff2') format('woff2');
 }
 :root {
-  --room: #0b1322; --room-2: #121d31; --room-3: #1b2a44; --sea: #15263d;
-  --paper: #efe3c8; --paper-2: #e0d1b0; --paper-ink: #1d1a14; --paper-mute: #6b5f48;
-  --chalk: #f3ead6; --mute: #a3afc4; --line: rgba(196, 210, 235, .14);
-  --act: #f0532d; --act-hi: #ff7a4d; --act-lo: #b5341a;
-  --brass: #d9ab4e; --brass-lo: #8f6a22;
-  --cond: 'Saira Condensed', system-ui, sans-serif;
-  --slab: 'Alfa Slab One', 'Rockwell', Georgia, serif;
-  --press: 80ms; --panel-t: 180ms; --ease: cubic-bezier(.2, .8, .2, 1);
+  /* Surfaces */
+  --field: #e9ecee; --land: #cdd3d7;
+  --panel: #16191d; --raised: #22272d; --raised-2: #2e353c; --well: #0e1013;
+  --line: rgba(255, 255, 255, .1);
+  /* Type */
+  --text: #f4f6f7; --mute: #a3adb6; --dark: #14171b; --dark-mute: #59636c;
+  /* Signals */
+  --up: #6fd09a; --down: #ff9384;
+  --font: 'Archivo', 'Inter', system-ui, sans-serif;
+  /* Motion */
+  --press: 90ms; --panel-t: 170ms; --ease: cubic-bezier(.2, .8, .2, 1);
+  --r: 6px;
   --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
 }

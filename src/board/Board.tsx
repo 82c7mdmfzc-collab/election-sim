@@ -1,22 +1,20 @@
 /** The live board: map, race bar and command rail. */
 import { useEffect, useMemo, useState } from 'react';
+import { untouchedStates } from '../game/rules';
 import { useGameStore } from '../game/store';
-import { STATE_GROUP_MAP } from '../game/config';
 import type { TurnTimerState } from '../game/useTurnTimer';
 import { AudioManager } from '../utils/audioManager';
 import { haptic } from '../utils/haptics';
 import { notifyInfo } from '../utils/toast';
 import type { PendingPurchase } from '../game/types';
 import { MapView } from './MapView';
-import { EmblemStamp } from '../ui/Emblem';
 import { RecapRail } from './Recap';
 import { useRecap } from './useRecap';
-import { GuideCard } from './Guide';
 import { useGuide } from './useGuide';
 import { RaceBar } from './RaceBar';
 import { reasonText } from './reasons';
 import { Rail, type MenuActions, type RailView } from './Rail';
-import { useCanPlan, useFunds, useHeadlines, usePlan, useTiles, useViewer } from './useBoard';
+import { coalitionStates, useCanPlan, useHeadlines, usePlan, useTiles, useViewer } from './useBoard';
 
 const HOME: RailView = { kind: 'plan' };
 
@@ -30,7 +28,7 @@ function RecapBoard({ menu }: { menu: MenuActions }) {
   return (
     <div className="bd bd--recap" onClick={recap.done ? undefined : recap.skip}>
       <RaceBar me={me.id} onPlayer={() => {}} onMenu={menu.onHome} />
-      <main className="bd-map"><MapView tiles={recap.tiles}>{recap.stamp && <EmblemStamp key={recap.at} {...recap.stamp} />}</MapView></main>
+      <main className="bd-map"><MapView tiles={recap.tiles} /></main>
       <RecapRail me={me} {...recap} waiting={guest} onNext={() => { AudioManager.play('click'); confirm(); }} />
     </div>
   );
@@ -56,8 +54,16 @@ function PlanBoard({ timer, menu }: { timer: TurnTimerState; menu: MenuActions }
   if (seat !== `${turn}${me.id}`) { setSeat(`${turn}${me.id}`); setView(HOME); }
 
   const group = view.kind === 'coalitions' ? view.id : undefined;
-  const { tip, close: closeTips } = useGuide(me.id, view, useFunds(me).cash);
-  const highlight = useMemo(() => (group ? new Set(STATE_GROUP_MAP[group]?.members) : null), [group]);
+  const { tip, next: nextTip, close: closeTips } = useGuide(me, view);
+  const rungs = useGameStore((s) => s.rungs);
+  const election = view.kind === 'election';
+  const highlight = useMemo(() => {
+    if (!election) return coalitionStates(group);
+    const open = untouchedStates(useGameStore.getState());
+    return open.length ? new Set(open) : null;
+  // `rungs` decides which states are untouched.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group, election, rungs]);
   const news = now ?? next;
   const board = useTiles(plan, highlight, news);
   const point = tip?.states?.[0];
@@ -88,12 +94,12 @@ function PlanBoard({ timer, menu }: { timer: TurnTimerState; menu: MenuActions }
 
   return (
     <div className={`bd${can ? '' : ' is-locked'}${view.kind === 'ability' ? ' is-aiming' : ''}`} data-guide={tip?.id}>
-      <RaceBar me={me.id} onPlayer={(id) => { AudioManager.play('click'); setView({ kind: 'player', id }); }} onMenu={() => { AudioManager.play('click'); setView(view.kind === 'menu' ? HOME : { kind: 'menu' }); }} />
+      <RaceBar me={me.id} onPlayer={(id) => { AudioManager.play('click'); setView({ kind: 'player', id }); }} onMenu={() => { AudioManager.play('click'); setView(view.kind === 'menu' ? HOME : { kind: 'menu' }); }}
+        untouched={election} onUntouched={() => { AudioManager.play('click'); setView(election ? HOME : { kind: 'election' }); }} />
       <main className="bd-map">
         <MapView tiles={tiles} selected={view.kind === 'state' ? view.id : null} onSelect={tap} />
-        {tip && <GuideCard tip={tip} onClose={closeTips} />}
       </main>
-      <Rail me={me} view={view} setView={(v) => { if (v.kind !== 'plan') AudioManager.play('click'); setView(v); }} timer={timer} menu={menu} news={news} live={!!now} />
+      <Rail me={me} view={view} setView={(v) => { if (v.kind !== 'plan') AudioManager.play('click'); setView(v); }} timer={timer} menu={menu} news={news} live={!!now} tip={tip} onTip={nextTip} onTipsOff={closeTips} />
     </div>
   );
 }

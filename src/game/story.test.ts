@@ -79,6 +79,16 @@ describe('what decided it', () => {
     expect(turningPoint([h(1, 5, 9), h(2, 12, 9), h(3, 20, 21), h(4, 30, 22)], 'a')?.round).toBe(4);
     expect(turningPoint([h(1, 5, 1), h(2, 12, 9)], 'a')).toBeNull();
   });
+  it('judges the lead by the totals the board showed, and never claims one that was not there', () => {
+    const { s, result } = campaign(['harris', 'trump'], 3);
+    const w = result.winner!; const l = w === 'harris' ? 'trump' : 'harris';
+    const rec = (round: number, mine: number, theirs: number) => ({ round, ev: { [w]: 300, [l]: 0 }, held: { [w]: mine, [l]: theirs }, flips: [] });
+    const first = (history: ReturnType<typeof rec>[], by = result.decidedBy) => lessons({ ...s, history } as GameState, { ...result, decidedBy: by }, l)[0].title;
+    expect(first([rec(1, 3, 0), rec(2, 9, 4)])).toBe('Never behind');
+    expect(first([rec(1, 0, 4), rec(2, 9, 4)])).toBe('Turning point: round 2');
+    expect(first([rec(1, 3, 0), rec(2, 4, 9)])).toBe('Won on the night');
+    expect(first([rec(1, 0, 0)], 'tiebreak')).toBe('Level to the end');
+  });
   it('gives at most three reasons, true for the person reading', () => {
     const { s, result } = campaign(['harris', 'trump'], 3);
     for (const p of s.players) {

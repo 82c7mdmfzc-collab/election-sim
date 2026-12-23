@@ -278,3 +278,24 @@ export const InstagramIcon = (p: IconProps) => (
     <circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none" />
   </svg>
 );
+
+// ── Decision Desk set: 20px grid, 1.75px stroke ─────────────────────────────────
+function desk({ size = 20, ...props }: IconProps) {
+  return { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.75, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true, ...props };
+}
+export const MenuIcon = (p: IconProps) => <svg {...desk(p)}><path d="M3 6h14M3 10h14M3 14h9" /></svg>;
+/** Three overlapping votes. */
+export const CoalitionIcon = (p: IconProps) => <svg {...desk(p)}><circle cx="7.2" cy="7.4" r="4.2" /><circle cx="12.8" cy="7.4" r="4.2" /><circle cx="10" cy="12.4" r="4.2" /></svg>;
+export const NetworkIcon = (p: IconProps) => <svg {...desk(p)}><circle cx="10" cy="10" r="2.4" /><circle cx="3.8" cy="4.4" r="1.6" /><circle cx="16.2" cy="4.4" r="1.6" /><circle cx="3.8" cy="15.6" r="1.6" /><circle cx="16.2" cy="15.6" r="1.6" /><path d="m5 5.6 3.200 2.700M15 5.600l-3.200 2.700M5 14.400l3.200-2.700M15 14.400l-3.200-2.700" /></svg>;
+/** Money in, money out. */
+export const FinanceIcon = (p: IconProps) => <svg {...desk(p)}><path d="M3 16.500h14M5 13.500V9.500M10 13.500V3.500M15 13.500V7" /></svg>;
+export const ShieldIcon = (p: IconProps) => <svg {...desk(p)}><path d="M10 2.500 16 5v4.500c0 3.700-2.500 6.500-6 8-3.500-1.500-6-4.300-6-8V5z" /></svg>;
+export const TargetIcon = (p: IconProps) => <svg {...desk(p)}><circle cx="10" cy="10" r="6.200" /><path d="M10 1.500v4M10 14.500v4M1.500 10h4M14.500 10h4" /></svg>;
+export const BreakIcon = (p: IconProps) => <svg {...desk(p)}><path d="M11.500 2.500 8 9l4 2-3.500 6.500M4 5 2.500 3.500M16 15l1.500 1.500M3.500 10H2M18 10h-1.500" /></svg>;
+export const KeyLockIcon = (p: IconProps) => <svg {...desk(p)}><rect x="4" y="9" width="12" height="8" rx="1.500" /><path d="M6.500 9V6.500a3.500 3.500 0 0 1 7 0V9" /></svg>;
+export const NetGun = (p: IconProps) => <svg {...desk(p)}><circle cx="10" cy="10" r="7" /><circle cx="10" cy="10" r="2.600" /><path d="M10 1.500v3M10 15.500v3M1.500 10h3M15.500 10h3" /></svg>;
+export const NetYouth = (p: IconProps) => <svg {...desk(p)}><path d="m10 4 8 3.800-8 3.800-8-3.800zM5 9.500v4c1.300 1.300 3 2 5 2s3.700-.7 5-2v-4M18 7.800v4.700" /></svg>;
+export const NetConservative = (p: IconProps) => <svg {...desk(p)}><path d="m10 2.500 7.500 4.500h-15zM4.500 9.500v5M8.200 9.500v5M11.800 9.500v5M15.500 9.500v5M2.500 17h15" /></svg>;
+export const NetLabor = (p: IconProps) => <svg {...desk(p)}><path d="M4 16.500c0-8 4.500-12.500 13-13-.2 8.200-4 12.500-11 11.500M4 16.500c1.500-4 4-6.800 7.500-8.500" /></svg>;
+export const NetWomen = (p: IconProps) => <svg {...desk(p)}><circle cx="10" cy="7.200" r="4.700" /><path d="M10 12v6M7.200 15.200h5.600" /></svg>;
+export const AlertIcon = (p: IconProps) => <svg {...desk(p)}><path d="M10 3 18 17H2zM10 8.500v4" /><circle cx="10" cy="14.700" r=".6" fill="currentColor" /></svg>;

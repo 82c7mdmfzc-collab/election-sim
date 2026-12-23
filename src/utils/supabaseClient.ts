@@ -76,14 +76,31 @@ interface EdgeResolvedResponse {
   error?: string;
 }
 
+/** The newest rules this app can play online. */
+const APP_RULES = 3;
+let serverRules: Promise<number> | null = null;
+/**
+ * The rules new rooms are hosted under: ours, unless the server is older. Servers that
+ * predate Rules 3 have no such function, so they keep hosting Rules 2.
+ */
+export function hostingRules(): Promise<number> {
+  serverRules ??= Promise.resolve(supabase.rpc('online_rules_version')).then(({ data, error }) => {
+    if (!error && typeof data === 'number') return Math.min(APP_RULES, data);
+    // Only a definite "no such function" is remembered; a dropped connection is asked again.
+    if (error?.code !== 'PGRST202') serverRules = null;
+    return 2;
+  });
+  return serverRules;
+}
+
 export async function rpcJoinLobbyPlayer(
   lobbyId: string,
   player: WaitingPlayer,
 ): Promise<void> {
   const { error } = await supabase.rpc('join_lobby_player', {
     p_lobby_id: lobbyId,
-    // The server keeps apps without Rules 2.0 out of Rules 2.0 rooms.
-    p_player: { ...player, rulesVersion: 2 },
+    // The server keeps apps out of rooms whose rules they do not know.
+    p_player: { ...player, rulesVersion: await hostingRules() },
   });
   if (error) throw error;
 }
@@ -110,12 +127,13 @@ export async function rpcCreateLobby(args: {
   playerCount: number;
   gameState: WaitingLobbyState;
 }): Promise<LobbyRow> {
+  const rulesVersion = await hostingRules();
   const { data, error } = await supabase
     .rpc('create_lobby', {
       p_room_code: args.roomCode,
       p_is_public: args.isPublic,
       p_player_count: args.playerCount,
-      p_game_state: { ...args.gameState, rulesVersion: 2 },
+      p_game_state: { ...args.gameState, rulesVersion },
     })
     .single();
   if (error || !data) throw error ?? new Error('create_lobby returned no row');
@@ -131,8 +149,9 @@ export async function rpcFindLobbyByCode(roomCode: string): Promise<LobbyRow | n
 }
 
 export async function rpcListPublicLobbies(): Promise<LobbyRow[]> {
-  let { data, error } = await supabase.rpc('list_public_lobbies_v2');
-  // A server that predates Rules 2.0 has only the original list.
+  let { data, error } = await supabase.rpc('list_public_lobbies_v3');
+  // Older servers have only the lists of their time.
+  if (error) ({ data, error } = await supabase.rpc('list_public_lobbies_v2'));
   if (error) ({ data, error } = await supabase.rpc('list_public_lobbies'));
   if (error) throw error;
   return (data ?? []) as LobbyRow[];

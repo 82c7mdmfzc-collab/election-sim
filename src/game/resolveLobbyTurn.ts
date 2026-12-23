@@ -14,7 +14,8 @@
 
 import { resolveTurn } from './engine';
 import { sanitizePendingSubmissions } from './lobbySecurity';
-import { planBot } from './campaign';
+import { electionPreview, planBot } from './campaign';
+import { rulesFor } from './rules';
 import type { LobbyGameState, RoundPurchase } from './types';
 
 export interface ResolveOutcome {
@@ -28,21 +29,24 @@ export interface ResolveOutcome {
  * @param force   when true, resolve even if not every active player submitted
  *                (the caller is responsible for only forcing after the turn
  *                deadline has genuinely passed).
+ * @param secret  what only the server knows: the submitted plans, kept out of the row
+ *                everyone can read, and a salt so computer seats cannot be predicted.
  * @returns the resolved RESOLUTION-phase state, or `null` if the turn should
  *          not be resolved yet (not all active players have submitted, no force).
  */
 export function resolveLobbyTurn(
   remote: LobbyGameState,
   force = false,
+  secret: { plans?: LobbyGameState['pendingSubmissions']; salt?: string } = {},
 ): ResolveOutcome | null {
   const active = remote.players.filter((p) => !p.eliminated);
   const activeHumans = active.filter((p) => !p.isBot);
   const allIn = activeHumans.every((p) => remote.submittedPlayers.includes(p.id));
   if (!force && !allIn) return null;
 
-  const pendingSubmissions = sanitizePendingSubmissions(remote);
+  const pendingSubmissions = sanitizePendingSubmissions(secret.plans ? { ...remote, pendingSubmissions: { ...remote.pendingSubmissions, ...secret.plans } } : remote);
   for (const bot of active.filter((p) => p.isBot)) {
-    pendingSubmissions[bot.id] = planBot(remote, bot);
+    pendingSubmissions[bot.id] = planBot(remote, bot, secret.salt);
   }
 
   // Flat purchase log (drives the RESOLUTION ticker overlay on every client).
@@ -59,11 +63,14 @@ export function resolveLobbyTurn(
 
   const { state: newState, report } = resolveTurn(remote, pendingSubmissions);
 
+  // Rules 3: the final campaigning round is followed by the count, never a recap.
+  const night = remote.electionScheduled && rulesFor(remote).version === 3;
   const resolved: LobbyGameState = {
     ...newState,
-    phase: 'RESOLUTION',
+    phase: night ? 'ELECTION' : 'RESOLUTION',
+    ...(night ? { electionScheduled: false } : {}),
     activePlayerIndex: 0,
-    electionResult: null,
+    electionResult: night ? electionPreview(newState) : null,
     lastIncome: report.incomeByPlayer,
     lastTurnReport: report,
     lastRoundPurchases,

@@ -74,7 +74,7 @@ const checks = {
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
     need(await page.$eval('.hm-id', (el) => el === document.activeElement), 'Sign-in dialog did not restore focus');
-    await page.locator('button::-p-text(New campaign)').click();
+    await page.locator('button::-p-text(Single player)').click();
     await page.waitForSelector('.su-match', { visible: true });
     for (const [w, h] of SIZES) { await page.setViewport({ width: w, height: h }); await pause(350); await fits(page, `setup ${w}x${h}`); await shot(page, `setup-${w}`); }
     return page;
@@ -90,9 +90,9 @@ const checks = {
         await page.setViewport({ width: w, height: h }); await pause(400);
         const label = `board ${w}x${h}${native ? ' native' : ''}`;
         await fits(page, label);
-        const seen = await page.evaluate(() => ['.rb', '.rb-menu', '.rl', '.commit', '.tabs', '.mv-shadow'].filter((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !r || !r.width || r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1; }));
+        const seen = await page.evaluate(() => ['.rb', '.rb-menu', '.rl', '.commit', '.tabs', '.mv-states'].filter((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !r || !r.width || r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1; }));
         need(!seen.length, `${label}: missing or outside the screen: ${seen}`);
-        const share = await page.evaluate(() => { const r = document.querySelector('.mv-shadow').getBoundingClientRect(); return r.width * r.height / innerWidth / innerHeight; });
+        const share = await page.evaluate(() => { const r = document.querySelector('.mv-states').getBoundingClientRect(); return r.width * r.height / innerWidth / innerHeight; });
         need(share >= (w === 844 ? 0.45 : 0.33), `${label}: map fills only ${Math.round(share * 100)}%`);
         await shot(page, `board-${w}`);
       }
@@ -114,6 +114,7 @@ const checks = {
     await page.setViewport({ width: 852, height: 393 });
     await page.evaluate(() => document.documentElement.classList.add('reduce-motion', 'cb-safe'));
     await page.click('.commit'); await page.waitForSelector('.commit.is-asking', { visible: true });
+    await pause(450); // a faster second tap is ignored on purpose
     await page.click('.commit.is-asking');
     await page.waitForSelector('.handoff', { timeout: 3000 });
     need(!(await page.$('.plan-row')), 'The next player can see a plan behind the handoff');

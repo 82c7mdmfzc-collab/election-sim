@@ -6,16 +6,19 @@
  * place (src/game/tips.ts).
  */
 
-import { HOW_TO_PLAY } from '../game/tips';
+import { HOW_TO_PLAY, HOW_TO_PLAY_V2 } from '../game/tips';
+import { useGameStore } from '../game/store';
 
 interface HowToPlayPanelProps {
   /** Optional dismiss handler — when present, renders a Close button. */
   onClose?: () => void;
-  /** Heading text. Defaults to "How to Play". */
+  /** Heading text. Defaults to "How to play". */
   title?: string;
 }
 
-export function HowToPlayPanel({ onClose, title = 'How to Play' }: HowToPlayPanelProps) {
+export function HowToPlayPanel({ onClose, title = 'How to play' }: HowToPlayPanelProps) {
+  // A match in progress explains the rules it was started with.
+  const older = useGameStore((s) => s.phase !== 'SETUP' && s.phase !== 'MENU' && s.players.length > 0 && (s.rulesVersion ?? 1) < 3);
   return (
     <div className="howto">
       <div className="howto__head">
@@ -27,7 +30,7 @@ export function HowToPlayPanel({ onClose, title = 'How to Play' }: HowToPlayPane
         )}
       </div>
       <div className="howto__sections">
-        {HOW_TO_PLAY.map((s) => (
+        {(older ? HOW_TO_PLAY_V2 : HOW_TO_PLAY).map((s) => (
           <section key={s.title} className="howto__section">
             <h3 className="howto__section-title">{s.title}</h3>
             <p className="howto__section-body">{s.body}</p>

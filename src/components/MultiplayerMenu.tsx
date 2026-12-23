@@ -13,7 +13,8 @@
  * Until then, all state lives in local React state inside this component.
  */
 
-import { Emblem } from '../ui/Emblem';
+import { bustOf, headOf } from '../ui/cast';
+import { briefOf } from '../game/briefs';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CANDIDATE_MAP,
@@ -25,8 +26,6 @@ import { isCrazyModeAvailable } from '../game/modifiers';
 import { useGameStore } from '../game/store';
 import { useProfile } from '../hooks/useProfile';
 import { AudioManager } from '../utils/audioManager';
-import { ABILITIES, ARCHETYPES } from '../game/abilities';
-import { Poster } from '../ui/Art';
 import { LEVEL } from '../ui/posters';
 import { inkOf } from '../ui/ink';
 import { Pick, Screen } from '../ui/Screen';
@@ -34,7 +33,6 @@ import { MEDALS } from '../utils/career';
 import { notifyInfo } from '../utils/toast';
 import { sanitizeName } from '../utils/sanitize';
 import { track } from '../utils/analytics';
-import { Portrait } from './Portrait';
 import { Spinner } from './Spinner';
 import {
   supabase,
@@ -457,14 +455,14 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
         const taken = screen === 'picking' && claimedCandidateIds.has(c.id);
         return (
           <button key={c.id} type="button" disabled={taken} aria-pressed={value?.id === c.id} style={{ ['--ink' as string]: inkOf(c.color) }} onClick={() => { AudioManager.play('click'); onPick(c); }}>
-            <Portrait src={c.portraitUrl} initials={c.portrait} name="" /><span>{taken ? 'Taken' : c.name.split(' ').slice(-1)[0]}</span>
+            <img src={headOf(c.id)} alt="" /><span>{taken ? 'Taken' : c.name.split(' ').slice(-1)[0]}</span>
           </button>
         );
       })}
     </div>
   );
   const picked = (c: CandidateDef | null) => c ? (
-    <div className="su-move"><Emblem id={c.id} /><span><strong>{c.name}</strong><small>{ABILITIES[c.id].name}. {ARCHETYPES[ABILITIES[c.id].archetype].effect}</small></span></div>
+    <p className="mp-pickd"><strong>{c.name}</strong>{briefOf(c.id).how}</p>
   ) : <p className="st-note">Pick your candidate. Mastery levels are switched off online, so everyone is even.</p>;
   const problem = errorMsg && <p className="mp-error" role="alert">{errorMsg}</p>;
   const seatList = (hostId: string, editable: boolean) => (
@@ -473,7 +471,7 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
         const c = CANDIDATE_MAP[p.candidateId];
         return (
           <li key={p.id} style={{ ['--ink' as string]: c ? inkOf(c.color) : undefined }}>
-            <Portrait src={c?.portraitUrl ?? ''} initials={p.name.slice(0, 2).toUpperCase()} name="" />
+            <img src={headOf(p.candidateId)} alt="" />
             <span>{p.isBot ? `${LEVEL[p.botDifficulty ?? 'medium']} computer` : p.name}<small>{c?.name ?? p.candidateId}{p.id === hostId ? ', host' : ''}</small></span>
             {p.isBot && editable && <button type="button" className="btn" disabled={loading} onClick={() => removeBotSeat(p.id)} aria-label={`Remove ${c?.name ?? 'computer'}`}>Remove</button>}
           </li>
@@ -505,8 +503,8 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
     return (
       <Screen title="Play online" onBack={onBack}>
         <div className="fr">
-          <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); setScreen('creating'); }}><Poster candidateId="lincoln" ribbon="Host" /><strong>Host a game</strong><span>Get a code to share, or open it to anyone.</span></button>
-          <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); setScreen('joining'); }}><Poster candidateId="harris" ribbon="Join" /><strong>Join a game</strong><span>Enter a code or find an open game.</span></button>
+          <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); setScreen('creating'); }}><span className="fr-pair"><i style={{ ['--ink' as string]: inkOf('blue') }}><img src={bustOf('harris')} alt="" /></i><i style={{ ['--ink' as string]: inkOf('red') }}><img src={bustOf('trump')} alt="" /></i></span><strong>Host a game</strong><small>Get a code to share, or open it to anyone.</small></button>
+          <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); setScreen('joining'); }}><span className="fr-pair"><i style={{ ['--ink' as string]: inkOf('purple') }}><img src={bustOf('lincoln')} alt="" /></i><i style={{ ['--ink' as string]: inkOf('green') }}><img src={bustOf('tooley')} alt="" /></i></span><strong>Join a game</strong><small>Enter a code or find an open game.</small></button>
         </div>
       </Screen>
     );
@@ -521,7 +519,7 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
             <div className="su-scroll">
               {picked(myCandidate)}
               <Pick label="Players" value={playerCount} options={[2, 3, 4].map((n) => ({ value: n, label: String(n) }))} onPick={setPlayerCount} />
-              <Pick label="Length" value={mode} options={[{ value: 'quick', label: 'Quick' }, { value: 'standard', label: 'Full' }]} onPick={setMode} />
+              <Pick label="Length" value={mode} options={[{ value: 'quick', label: 'Quick' }, { value: 'standard', label: 'Standard' }]} onPick={setMode} />
               <Pick label="Turn timer" value={turnTimeLimit} options={TIME_OPTIONS} onPick={setTurnTimeLimit} />
               {crazyAvailable && <Pick label="Two wild rules" value={crazyMode ? 'on' : 'off'} options={[{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }]} onPick={(v) => setCrazyMode(v === 'on')} />}
               {problem}

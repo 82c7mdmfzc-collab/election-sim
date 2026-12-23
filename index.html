@@ -37,10 +37,11 @@
         } catch (e) { /* never block boot on this */ }
       })();
     </script>
-    <meta name="theme-color" content="#0b1426" />
-    <!-- Paint the brand navy (--bg) on the very first frame so neither the native
+    <meta name="theme-color" content="#16191d" />
+    <style>html { background: #16191d; }</style>
+    <!-- Paint the panel charcoal on the very first frame so neither the native
          WKWebView nor the web page flashes white before the bundle CSS loads. -->
-    <style>html,body{background:#0b1426}</style>
+    <style>html,body{background:#16191d}</style>
     <title>Elector — Win the Electoral College</title>
     <meta name="description" content="Elector — a satirical strategy game about winning the US Electoral College. Campaign, build coalitions, and race to 270. A parody; not affiliated with or endorsed by anyone depicted." />
     <link rel="canonical" href="https://www.playelector.com/" />
@@ -62,9 +63,8 @@
 
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Fonts are self-hosted (src/index.css @font-face + public/fonts/) so the
-         native app renders its type offline. Preload the two above-the-fold faces. -->
-    <link rel="preload" href="/fonts/saira-condensed-800.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/inter-var.woff2" as="font" type="font/woff2" crossorigin />
+         native app renders its type offline. Preload the one above-the-fold face. -->
+    <link rel="preload" href="/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin />
 
     <!--
       iOS 14.0–15.3 WKWebView polyfill shim. Our IPHONEOS_DEPLOYMENT_TARGET is 14.0,

@@ -19,6 +19,8 @@ export interface ModifierDef {
   readonly id: string;
   readonly name: string;
   readonly description: string;
+  /** Rules 3 wording, where the effect differs. */
+  readonly descriptionV3?: string;
   /** True for modifiers that add a genuinely new mechanic (vs a numeric tweak). */
   readonly isNewMechanic?: boolean;
   /** The effect merged into GameModifiers when this modifier is active. */
@@ -39,12 +41,16 @@ export const MODIFIERS: readonly ModifierDef[] = [
   { id: 'war_chest', name: 'War Chest', description: 'Everyone starts with $400k more.', effect: { startingCashBonus: 400 } },
   { id: 'lobby_frenzy', name: 'Lobby Frenzy', description: 'National networks pay double.', effect: { nationalBonusMult: 2 } },
   { id: 'high_turnout', name: 'High Turnout', description: 'Everyone earns 50% more each round.', effect: { incomeMult: 1.5 } },
-  { id: 'snap_election', name: 'Snap Election', description: 'Election Day comes three rounds early.', effect: { electionStartTurn: 6 } },
+  { id: 'snap_election', name: 'Snap Election', description: 'Election Day comes three rounds early.', descriptionV3: 'The election is called as soon as every state has been entered.', effect: { electionStartTurn: 6 } },
   { id: 'landslide_line', name: 'Landslide Line', description: 'Only 250 votes are needed to win.', effect: { winThreshold: 250 } },
   // ── New mechanics ──────────────────────────────────────────────────────────
   { id: 'ground_game', name: 'Ground Game', description: 'No entry limit. Buy as much influence as you can afford in a new state.', isNewMechanic: true, effect: { entryCapLifted: true } },
   { id: 'october_surprise', name: 'October Surprise', description: 'Each round, the leader of the tightest race loses one influence.', isNewMechanic: true, effect: { octoberSurprise: true } },
 ];
+
+export function modifierText(m: ModifierDef, version: number | undefined): string {
+  return version === 3 ? m.descriptionV3 ?? m.description : m.description;
+}
 
 export const MODIFIER_MAP: Record<string, ModifierDef> =
   Object.fromEntries(MODIFIERS.map((m) => [m.id, m]));

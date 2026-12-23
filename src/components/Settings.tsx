@@ -17,6 +17,7 @@ import {
   isHapticsEnabled, setHapticsEnabled,
   isReducedMotion, setReducedMotion,
   isColorblindMode, setColorblindMode,
+  isHeadlinesEnabled, setHeadlinesEnabled,
 } from '../utils/localPrefs';
 import { Modal } from './ui/Modal';
 import { HowToPlayPanel } from './HowToPlayPanel';
@@ -61,6 +62,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
   const signOut = useProfile((s) => s.signOut);
   const [haptics, setHaptics] = useState(() => isHapticsEnabled());
   const [motion, setMotion] = useState(() => isReducedMotion());
+  const [headlines, setHeadlines] = useState(() => isHeadlinesEnabled());
   const [cb, setCb] = useState(() => isColorblindMode());
   const [signingOut, setSigningOut] = useState(false);
   const [privacyStatus, setPrivacyStatus] = useState<string | null>(null);
@@ -191,6 +193,16 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
             hint="A clearer palette for players and the map."
             checked={cb}
             onChange={toggleColorblind}
+          />
+        </div>
+
+        <div className="settings-section">
+          <div className="settings-section__title">Campaigns</div>
+          <ToggleRow
+            label="Headlines"
+            hint="Announced events that change prices or income for a round. New campaigns only, never online or in the Daily Race."
+            checked={headlines}
+            onChange={(on) => { setHeadlinesEnabled(on); setHeadlines(on); }}
           />
         </div>
 

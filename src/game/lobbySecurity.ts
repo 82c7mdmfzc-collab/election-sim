@@ -1,7 +1,7 @@
 import { buildPlan } from './plan';
 import { CANDIDATE_MAP } from './candidates';
 import { candidateForRules } from './candidateRules';
-import { stampRules } from './rules';
+import { stampRules, supportsRules } from './rules';
 import { createInitialGameStateFromPlayers, playerFromCandidate } from './statesData';
 import { STATE_GROUPS } from './config';
 import type { LobbyGameState, PendingPurchase, PlayerState, PurchaseIntent, WaitingLobbyState } from './types';
@@ -85,7 +85,9 @@ export function buildLobbyGameStateFromWaiting(
   turnTimeLimitSec: number | null = null,
   matchSeed = 0,
 ): LobbyGameState | null {
-  const v2 = waiting.rulesVersion === 2;
+  // Rules this server does not know are refused, never downgraded.
+  if (!supportsRules(waiting.rulesVersion)) return null;
+  const version = waiting.rulesVersion ?? 1;
   if (!Array.isArray(waiting.players) || waiting.players.length < 2 || waiting.players.length > 4) {
     return null;
   }
@@ -98,7 +100,7 @@ export function buildLobbyGameStateFromWaiting(
     if (!candidate || seenCandidates.has(wp.candidateId)) return null;
     if (typeof wp.id !== 'string' || typeof wp.name !== 'string') return null;
     seenCandidates.add(wp.candidateId);
-    const base = playerFromCandidate(candidateForRules(candidate, v2 ? 2 : 1, waiting.mode), { id: wp.id, name: wp.name });
+    const base = playerFromCandidate(candidateForRules(candidate, version, waiting.mode), { id: wp.id, name: wp.name });
     if (wp.isBot) {
       if (!wp.botDifficulty || !ALLOWED_BOT_DIFFICULTIES.has(wp.botDifficulty)) return null;
       players.push({ ...base, isBot: true, botDifficulty: wp.botDifficulty });
@@ -108,7 +110,7 @@ export function buildLobbyGameStateFromWaiting(
   }
 
   const core = createInitialGameStateFromPlayers(players);
-  if (v2) stampRules(core, waiting.mode === 'quick' ? 'quick' : 'standard', matchSeed);
+  if (version > 1) stampRules(core, waiting.mode === 'quick' ? 'quick' : 'standard', matchSeed, version === 3 ? 3 : 2);
   const limit = normalizeTurnTimeLimit(turnTimeLimitSec);
   return {
     ...core,

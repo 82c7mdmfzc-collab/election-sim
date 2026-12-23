@@ -1,0 +1,15 @@
+easy v medium        n=200 easy wins 2%
+   rounds 15.5 (12-21, p10 13 p90 18) entered r13.5 limit 0% | winner: secured 13.5 none 0%, coalitions 8.3 none 0%, networks 2.2; first coal r3.5 first secure r7.8
+   income base/coal/net 46%/38%/16% netPayback 7.0 | losses/game 6.4 with money 4.5 avg $65k
+   ecoLeadWins 48% voteLeadWins 66% comeback 19% lastLead 52% margin 331.2 | undecided 27.4 support 3.2 uncalled 0.0 first270 100% tiebreak 1% clinch 8% clashes 17.3 stops 7.1
+medium v hard        n=200 medium wins 19%
+   rounds 15.0 (12-20, p10 13 p90 17) entered r13.1 limit 0% | winner: secured 13.6 none 0%, coalitions 7.6 none 0%, networks 2.7; first coal r3.6 first secure r5.5
+   income base/coal/net 45%/34%/22% netPayback 6.6 | losses/game 5.2 with money 3.1 avg $38k
+   ecoLeadWins 60% voteLeadWins 54% comeback 35% lastLead 60% margin 217.3 | undecided 35.1 support 6.0 uncalled 0.0 first270 100% tiebreak 0% clinch 5% clashes 28.6 stops 8.4
+hard v impossible    n=200 hard wins 20%
+   rounds 15.5 (13-22, p10 13 p90 18) entered r13.5 limit 0% | winner: secured 17.5 none 0%, coalitions 7.7 none 0%, networks 2.4; first coal r3.7 first secure r3.9
+   income base/coal/net 46%/35%/19% netPayback 6.3 | losses/game 4.1 with money 2.1 avg $32k
+   ecoLeadWins 70% voteLeadWins 70% comeback 23% lastLead 55% margin 210.0 | undecided 23.1 support 2.6 uncalled 0.0 first270 100% tiebreak 1% clinch 6% clashes 31.3 stops 8.3
+
+field: medium 58%  hard 51%
+32.3s

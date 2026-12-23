@@ -1,20 +1,7 @@
-/** Campaign poster art. Every poster has a blank ribbon; the game prints on it. */
+/** Medals for beating each difficulty with a candidate. */
 import type { BotDifficulty } from '../game/types';
 import { MEDALS } from '../utils/career';
-import { LEVEL, posterOf } from './posters';
-
-export function Poster({ candidateId, ribbon, className = '', eager }: { candidateId: string; ribbon: string; className?: string; eager?: boolean }) {
-  const size = Math.min(92, 900 / Math.max(6, ribbon.length));
-  return (
-    <div className={`poster ${className}`}>
-      <img src={posterOf(candidateId)} alt="" draggable={false} loading={eager ? 'eager' : 'lazy'} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
-      <svg viewBox="0 0 1024 576" aria-hidden>
-        <path id={`rb-${candidateId}`} d="M 90 122 Q 512 74 934 122" fill="none" />
-        <text fontSize={size} dy={size * 0.34 - 24} textAnchor="middle"><textPath href={`#rb-${candidateId}`} startOffset="50%">{ribbon}</textPath></text>
-      </svg>
-    </div>
-  );
-}
+import { LEVEL } from './posters';
 
 /** Four campaign buttons: struck once you beat that difficulty with this candidate. */
 export function Medals({ won, labels, fresh, only }: { won: readonly BotDifficulty[]; labels?: boolean; fresh?: readonly BotDifficulty[]; /** Leave out the ones still to win. */ only?: boolean }) {

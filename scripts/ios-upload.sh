@@ -11,6 +11,7 @@
 # Usage:
 #   APPLE_API_ISSUER=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx scripts/ios-upload.sh
 #   ELECTOR_NO_SYNC=1 scripts/ios-upload.sh   # skip git pull (local iteration)
+#   ELECTOR_NO_PUSH=1 scripts/ios-upload.sh   # don't push the version bump to main
 set -eu
 
 # ── Fill in your Issuer ID here (once) to avoid needing the env var ──────────
@@ -73,6 +74,18 @@ require_get_task_allow_false() {
   echo "[ios-upload] $label has get-task-allow=false."
 }
 
+require_push_entitlement() {
+  entitlements="$1"
+  label="$2"
+  [ "$push_entitlement" = "1" ] || return 0
+  /usr/libexec/PlistBuddy -c "Print :aps-environment" "$entitlements" 2>/dev/null \
+    | grep -qx "production" || {
+    echo "Error: $label missing the production push notification entitlement." >&2
+    exit 1
+  }
+  echo "[ios-upload] $label includes the production push notification entitlement."
+}
+
 # ── Pre-flight checks ──────────────────────────────────────────────────────────
 if [ -z "$ISSUER" ]; then
   echo "Error: APPLE_API_ISSUER not set." >&2
@@ -91,7 +104,9 @@ if [ ! -f "$project/project.pbxproj" ]; then
 fi
 
 # App Store archive → production APNs entitlement (dev builds default to sandbox).
-APS_ENVIRONMENT=production "$repo_root/scripts/ios-prepare-gen.sh"
+# On by default: the App Store profile includes Push. ELECTOR_PUSH_ENTITLEMENT=0 omits it.
+push_entitlement="${ELECTOR_PUSH_ENTITLEMENT:-1}"
+ELECTOR_PUSH_ENTITLEMENT="$push_entitlement" APS_ENVIRONMENT=production "$repo_root/scripts/ios-prepare-gen.sh"
 
 # ── Sync to main ──────────────────────────────────────────────────────────────
 if [ "${ELECTOR_NO_SYNC:-0}" != "1" ]; then
@@ -145,8 +160,14 @@ echo "[ios-upload] Marketing version in Info.plist → $short_version (semver $c
 # Commit and push the version bump so origin/main stays in sync
 git -C "$repo_root" add "$tauri_conf" "$pkg_json"
 git -C "$repo_root" commit -m "chore: bump iOS build number to $next_build (v$current_version)"
-git -C "$repo_root" push origin main
-echo "[ios-upload] Version bump pushed to main"
+# ELECTOR_NO_PUSH=1 keeps the bump local, for releasing a branch that isn't merged
+# (pushing to main also deploys the website and backend).
+if [ "${ELECTOR_NO_PUSH:-0}" != "1" ]; then
+  git -C "$repo_root" push origin main
+  echo "[ios-upload] Version bump pushed to main"
+else
+  echo "[ios-upload] Version bump committed locally, not pushed"
+fi
 
 # ── Archive ───────────────────────────────────────────────────────────────────
 echo "[ios-upload] Archiving (builds frontend + Rust + app — takes a few minutes)..."
@@ -212,6 +233,7 @@ extract_entitlements "$archive_app" "$archive_entitlements" || {
 }
 require_siwa_entitlement "$archive_entitlements" "archive"
 require_get_task_allow_false "$archive_entitlements" "archive"
+require_push_entitlement "$archive_entitlements" "archive"
 echo "[ios-upload] Archive complete: $archive_path"
 
 # ── Export ────────────────────────────────────────────────────────────────────
@@ -256,6 +278,7 @@ extract_entitlements "$ipa_app" "$ipa_entitlements" || {
 }
 require_siwa_entitlement "$ipa_entitlements" "exported IPA"
 require_get_task_allow_false "$ipa_entitlements" "exported IPA"
+require_push_entitlement "$ipa_entitlements" "exported IPA"
 
 # ── Upload ────────────────────────────────────────────────────────────────────
 echo "[ios-upload] Uploading $(basename "$ipa") (build $next_build)..."

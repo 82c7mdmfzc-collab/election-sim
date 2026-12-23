@@ -40,7 +40,7 @@ import { CandidateStatsModal } from './CandidateStatsModal';
 import { Screen } from '../ui/Screen';
 import { inkOf } from '../ui/ink';
 import { themePaper } from '../game/mapTheme';
-import { Portrait } from './Portrait';
+import { bustOf } from '../ui/cast';
 
 interface ShopProps {
   source?: 'menu' | 'locked_candidate' | 'victory' | 'account';
@@ -732,7 +732,7 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
   return (
     <Screen title="Store" onBack={onBack} className="ca st" right={<span className="st-funds"><i className="coin" aria-hidden />{funds.toLocaleString()} Funds</span>}>
       <nav className="ca-nav" aria-label="Store sections">
-        {([['recruit', 'Candidates'], ['funds', 'Campaign Funds'], ['cosmetics', 'Looks'], ['messages', 'Victory speeches'], ['earn', 'Earn Funds']] as const).filter(([id]) => id !== 'funds' || showPaidFunds || nativeBillingHeld).map(([id, label]) => (
+        {([['recruit', 'Candidates'], ['funds', 'Campaign Funds'], ['cosmetics', 'Looks'], ['messages', 'Share card lines'], ['earn', 'Earn Funds']] as const).filter(([id]) => id !== 'funds' || showPaidFunds || nativeBillingHeld).map(([id, label]) => (
           <button key={id} type="button" aria-pressed={tab === id} onClick={() => { AudioManager.play('click'); selectTab(id); }}>{label}</button>
         ))}
       </nav>
@@ -746,7 +746,7 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
               const freeClaim = !owned && isCandidateFreeClaimAvailable(c.id);
               return (
                 <button key={c.id} type="button" className="st-card" style={{ ['--ink' as string]: inkOf(c.color) }} onClick={() => { AudioManager.play('click'); setStatsModalId(c.id); }}>
-                  <Portrait src={c.portraitUrl} initials={c.portrait} name="" />
+                  <img src={bustOf(c.id)} alt="" />
                   {owned && <em>Yours</em>}
                   <strong>{c.name}</strong>
                   <span>{owned ? `Mastery level ${normalizeCandidateMasteryEntry(mastery[c.id], c).level}` : freeClaim ? 'Free this month' : `${c.unlockCost.toLocaleString()} Funds`}</span>
@@ -780,12 +780,12 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
         </>}
 
         {tab === 'messages' && <>
-          <p className="st-note">What your winner says on the results screen. In use: “{selectedMessagePreview.text}”</p>
+          <p className="st-note">A line for the result card you share. {selectedMessagePreview.id === 'classic' ? 'None in use.' : <>In use: “{selectedMessagePreview.text}”</>}</p>
           {cosmeticMsg && <div className="st-msg">{cosmeticMsg}</div>}
           <div className="st-filters">{MESSAGE_FILTERS.map((f) => <button key={f.id} type="button" className="btn" aria-pressed={messageFilter === f.id} onClick={() => { AudioManager.play('click'); setMessageFilter(f.id); }}>{f.label}</button>)}</div>
           <div className="st-grid">{visibleVictoryMessages.map((m) => {
             const owned = isVictoryMessageAvailable(m.id, unlocked);
-            return <Item key={m.id} id={m.id} on={owned && equippedVM === m.id} owned={owned} busyId={cosmeticBusy} name={m.label} text={`“${m.text}”`} cost={m.unlockCost} onClick={() => unlockOrEquipVictoryMessage(m)} />;
+            return <Item key={m.id} id={m.id} on={owned && equippedVM === m.id} owned={owned} busyId={cosmeticBusy} name={m.id === 'classic' ? 'None' : m.label} text={m.id === 'classic' ? 'No line on the card' : `“${m.text}”`} cost={m.unlockCost} onClick={() => unlockOrEquipVictoryMessage(m)} />;
           })}</div>
         </>}
 
@@ -793,7 +793,7 @@ export function Shop({ source = 'menu', onBack, onSignIn, onOpenSeason }: ShopPr
           <p className="st-note">Looks only. Nothing here changes how a campaign plays.</p>
           {cosmeticMsg && <div className="st-msg">{cosmeticMsg}</div>}
           <h2>Map themes</h2>
-          <div className="st-grid">{[{ id: 'classic', name: 'War Room', description: 'Ivory paper on a dark sea.', unlockCost: 0, category: 'map_theme' } as CosmeticDef, ...purchasableOrOwned('map_theme')].map((c) => (
+          <div className="st-grid">{[{ id: 'classic', name: 'Decision Desk', description: 'Neutral grey on a pale field.', unlockCost: 0, category: 'map_theme' } as CosmeticDef, ...purchasableOrOwned('map_theme')].map((c) => (
             <Item key={c.id} id={c.id} on={equippedTheme === c.id} owned={c.id === 'classic' || isCosmeticAvailable(c.id, unlocked)} busyId={cosmeticBusy} name={c.name} text={c.description} cost={c.unlockCost} onClick={() => (c.id === 'classic' ? equipMapTheme('classic') : unlockOrEquipMapTheme(c))}>
               <i className="st-swatch" style={{ ['--neutral' as string]: themePaper(c.id) }} />
             </Item>

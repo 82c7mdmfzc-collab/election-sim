@@ -162,8 +162,14 @@ export function maxRungsFor(stateId: string, ev: number): 8 | 12 | 16 {
 
 /** Influence that secures a state for good. Rules 2.0 uses shorter ladders. */
 export function secureLevel(stateId: string, ev: number, modifiers?: GameModifiers): number {
+  if (modifiers?.ladder) return modifiers.ladder.secure[sizeOf(stateId, ev)];
   if (!modifiers?.shortLadder) return maxRungsFor(stateId, ev);
   return MEGASTATE_IDS.has(stateId) ? 12 : ev <= 6 ? 6 : 8;
+}
+
+/** 0 small, 1 medium, 2 megastate: the index into a Ladder. */
+export function sizeOf(stateId: string, ev: number): 0 | 1 | 2 {
+  return MEGASTATE_IDS.has(stateId) ? 2 : ev <= 6 ? 0 : 1;
 }
 
 /** Minimum rungs a player needs in a state to contribute EVs toward State Group dominance. */
@@ -180,8 +186,9 @@ export function rungCostFor(
   affinityDiscount: number, // 0–<1
   modifiers?: GameModifiers,
 ): number {
-  const isBoss = BOSS_RUNG_IDS.has(stateId) && rungIndex === secureLevel(stateId, 99, modifiers);
-  const multiplier = isBoss ? BOSS_RUNG_MULTIPLIER : 1.0;
+  const ladder = modifiers?.ladder;
+  const isBoss = !ladder && BOSS_RUNG_IDS.has(stateId) && rungIndex === secureLevel(stateId, 99, modifiers);
+  const multiplier = ladder ? ladder.price * (rungIndex === 1 ? ladder.open : 1) : isBoss ? BOSS_RUNG_MULTIPLIER : 1.0;
   // Modifier cost multiplier: megastates and the rest scale independently
   // (Megastate Fire Sale / Grassroots). Absent modifiers → ×1 (unchanged).
   const modMult = MEGASTATE_IDS.has(stateId)
@@ -190,7 +197,7 @@ export function rungCostFor(
   const roundMult = modifiers?.stateCostMults?.[stateId] ?? 1; // headline sale, Rally
   // Round to whole $1k units so discounts (e.g. ×0.85) never leak floating-point
   // dust into wallet/nationalCash balances (the 249999.999999997 bug).
-  return Math.max(10, Math.round(baseCampaignCost * multiplier * modMult * roundMult * (1 - affinityDiscount)));
+  return Math.max(ladder ? 8 : 10, Math.round(baseCampaignCost * multiplier * modMult * roundMult * (1 - affinityDiscount)));
 }
 
 // ── Election probability ──────────────────────────────────────────────────────

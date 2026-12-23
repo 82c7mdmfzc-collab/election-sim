@@ -30,12 +30,10 @@ stores nothing useful — so nothing breaks until you complete these manual step
    - `APNS_PRIVATE_KEY` — the full `.p8` contents (PKCS#8 PEM; `\n` escaping tolerated)
 4. In the Apple Developer portal, regenerate the **Elector App Store Distribution**
    provisioning profile so it includes the new Push capability.
-5. Rebuild + upload with the push entitlement enabled:
-   `ELECTOR_PUSH_ENTITLEMENT=1 scripts/ios-upload.sh`. The entitlement is **opt-in**
-   (`ELECTOR_PUSH_ENTITLEMENT=1`) — off by default, because signing an archive that
-   carries `aps-environment` against a profile WITHOUT the Push capability fails.
-   `ios-upload.sh` sets `APS_ENVIRONMENT=production` for the App Store archive;
-   local dev builds default to `development`.
+5. Rebuild + upload: `scripts/ios-upload.sh`. It includes the push entitlement and
+   stops before uploading if the signed app lacks it. Set `ELECTOR_PUSH_ENTITLEMENT=0`
+   only when signing with a profile that has no Push capability. Local dev builds stay
+   opt-in and default to the `development` environment.
 
 ## 2. Firebase (FCM, Android)
 

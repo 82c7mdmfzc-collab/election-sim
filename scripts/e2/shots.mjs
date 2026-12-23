@@ -36,7 +36,7 @@ const tapState = async (page, id) => { await page.waitForSelector(`[data-state="
 const inStore = (page, fn) => page.evaluate((src) => { new Function('S', 'planBot', src)(window.__store, window.__planBot); }, fn);
 /** Commit a real hard-bot plan for every seat. */
 const play = (page) => inStore(page, 'const s=S.getState(); s.players.forEach((p)=>{S.setState((x)=>({pendingByPlayer:{...x.pendingByPlayer,[p.id]:planBot({...s,players:s.players.map((q)=>({...q,botDifficulty:"hard"}))},{...p,botDifficulty:"hard"})}}))}); S.setState({activePlayerIndex:s.players.length-1}); S.getState().submitTurn();');
-const finish = async (page) => { for (let i = 0; i < 6; i++) { await play(page); await inStore(page, 'S.getState().confirmResolution()'); await wait(60); } };
+const finish = async (page) => { for (let i = 0; i < 20; i++) { await play(page); await inStore(page, 'if (S.getState().phase === "RESOLUTION") S.getState().confirmResolution()'); await wait(60); if (await page.evaluate(() => window.__store.getState().phase !== 'PLANNING')) break; } };
 
 const CAREER = { played: 23, won: 14, setup: { candidateId: 'harris', opponents: 1, difficulty: 'medium', mode: 'quick', timer: null }, medals: { harris: ['easy', 'medium', 'hard'], trump: ['easy', 'medium'], tooley: ['easy'], lincoln: ['easy', 'medium', 'hard', 'impossible'] }, challenges: ['harris', 'trump'], versus: { trump: { w: 6, l: 4 }, lincoln: { w: 2, l: 1 } }, best: { ev: 412, closest: 3, fastest: 8 },
   games: [['harris', true, 312, ['trump'], 'hard', 'quick'], ['lincoln', false, 214, ['jfk', 'trump'], 'impossible', 'standard'], ['trump', true, 291, ['harris'], 'medium', 'daily']].map(([candidateId, won, ev, rivals, difficulty, kind], i) => ({ id: `g${i}`, at: 1766000000000 - i * 9e7, candidateId, won, ev, margin: 40, rounds: 8, rivals, difficulty, kind })) };
@@ -52,8 +52,6 @@ const online = (page) => page.evaluate(async () => {
 });
 
 const scenes = {
-  stamp: async (p) => { await setup(p, ['trump', 'harris']); await inStore(p, 'S.getState().allocate("ability","PA",0); S.getState().allocate("state","PA",1); S.setState({activePlayerIndex:S.getState().players.length-1}); S.getState().submitTurn();'); await p.waitForSelector('.stamp', { timeout: 8000 }); },
-  emblems: async (p) => { await p.evaluate(async () => { const { EMBLEMS } = await import('/src/ui/emblems.ts'); document.body.innerHTML = '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px;padding:20px;color:#efe2c4;background:#0b1322">' + Object.entries(EMBLEMS).map(([k, a]) => `<div style="text-align:center"><svg viewBox="0 0 24 24" width="100">${a.f ? `<path d="${a.f}" fill="currentColor" fill-rule="evenodd"/>` : ''}${a.s ? `<path d="${a.s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg><br>${k}</div>`).join('') + '</div>'; }); },
   /** Season, goals and records for a signed-in player. */
   season: async (p) => { await home(p); await online(p); await nav(p, 'Career'); await nav(p, 'Season'); },
   ranks: async (p) => { await home(p); await online(p); await nav(p, 'Career'); await nav(p, 'World ranks'); },
@@ -62,41 +60,46 @@ const scenes = {
   board: async (p) => { await setup(p, ['harris', 'trump']); },
   state: async (p) => { await setup(p, ['harris', 'trump']); await wait(300); await tapState(p, 'PA'); await wait(200); await p.evaluate(() => document.querySelector('.act--one')?.click()); },
   plan: async (p) => { await setup(p, ['harris', 'trump']); for (const s of ['OH', 'GA']) { await tapState(p, s); await wait(150); await p.evaluate(() => document.querySelector('.act--one')?.click()); } await p.evaluate(() => document.querySelector('.rl-x')?.click()); },
-  coalitions: async (p) => { await setup(p, ['harris', 'trump']); await wait(900); await p.click('.tabs button'); await wait(200); await p.evaluate(() => document.querySelectorAll('.grp')[5]?.click()); },
+  four: async (p) => { await setup(p, ['harris', 'trump', 'lincoln', 'tooley']); },
+  money: async (p) => { await setup(p, ['harris', 'trump']); await wait(300); await p.click('.till'); },
+  election: async (p) => { await setup(p, ['harris', 'trump']); await wait(300); await p.click('button.rb-day'); },
+  open: async (p) => { await setup(p, ['harris', 'trump']); await wait(300); await tapState(p, 'MO'); },
+  coalitions: async (p) => { await setup(p, ['harris', 'trump']); await wait(900); await p.click('.tabs button'); await wait(200); await p.evaluate(() => document.querySelectorAll('.grp')[0]?.click()); },
   networks: async (p) => { await setup(p, ['harris', 'trump']); await wait(900); await p.click('.tabs button:nth-child(2)'); },
   rival: async (p) => { await setup(p, ['harris', 'trump']); await wait(900); await p.evaluate(() => document.querySelectorAll('.rb-seat')[1]?.click()); },
   ability: async (p) => { await setup(p, ['trump', 'harris']); await wait(900); await p.evaluate(() => document.querySelector('.abil')?.click()); },
   menu: async (p) => { await setup(p, ['harris', 'trump']); await p.click('.rb-menu'); },
   recap: async (p) => { await setup(p, ['harris', 'trump']); await play(p); await wait(300); },
   recapdone: async (p) => { await setup(p, ['harris', 'trump']); await play(p); await wait(6500); },
+  final: async (p) => { await setup(p, ['harris', 'trump']); await inStore(p, 'S.setState({ electionScheduled: true })'); await wait(300); },
   night: async (p) => { await setup(p, ['harris', 'trump']); await finish(p); await wait(5200); },
   nightover: async (p) => { await setup(p, ['harris', 'trump']); await finish(p); await wait(1500); await p.click('.night'); await wait(700); },
   results: async (p) => { await setup(p, ['harris', 'trump']); await finish(p); await wait(1500); await p.click('.night'); await wait(700); await p.click('.night-third button'); await wait(1200); },
   front: async () => {},
   home: async (p) => { await home(p); },
-  setup: async (p) => { await home(p); await nav(p, 'New campaign'); },
-  more: async (p) => { await home(p); await nav(p, 'New campaign'); await nav(p, 'More options'); },
-  local: async (p) => { await home(p); await nav(p, 'Play with friends'); await nav(p, 'Pass and play'); },
-  friends: async (p) => { await home(p); await nav(p, 'Play with friends'); },
+  resume: async (p) => { await setup(p, ['harris', 'trump']); await p.click('.rb-menu'); await nav(p, 'Save and leave'); },
+  setup: async (p) => { await home(p); await nav(p, 'Single player'); },
+  more: async (p) => { await home(p); await nav(p, 'Single player'); await nav(p, 'More options'); },
+  local: async (p) => { await home(p); await nav(p, 'Multiplayer'); await nav(p, 'Pass and play'); },
+  friends: async (p) => { await home(p); await nav(p, 'Multiplayer'); },
   daily: async (p) => { await home(p); await nav(p, 'Daily Race'); },
   candidates: async (p) => { await home(p); await nav(p, 'Candidates'); },
   career: async (p) => { await home(p); await nav(p, 'Career'); },
   history: async (p) => { await home(p); await nav(p, 'Career'); await nav(p, 'Past campaigns'); },
   goals: async (p) => { await home(p); await nav(p, 'Career'); await nav(p, 'Goals'); },
   store: async (p) => { await home(p); await nav(p, 'Store'); },
-  online: async (p) => { await home(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); },
+  online: async (p) => { await home(p); await nav(p, 'Multiplayer'); await nav(p, 'Online'); },
   looks: async (p) => { await home(p); await nav(p, 'Store'); await nav(p, 'Looks'); },
   file: async (p) => { await home(p); await nav(p, 'Store'); await p.click('.st-card'); await wait(400); },
   signin: async (p) => { await home(p); await p.click('.hm-id'); await p.waitForSelector('.signin'); await wait(300); },
   help: async (p) => { await home(p); await p.click('.hm-gear'); await nav(p, 'How to play'); },
-  lobby: async (p) => { await home(p); await online(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); },
-  host: async (p) => { await home(p); await online(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); await nav(p, 'Host a game'); await p.click('.mp-roster button'); },
-  join: async (p) => { await home(p); await online(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); await nav(p, 'Join a game'); },
+  lobby: async (p) => { await home(p); await online(p); await nav(p, 'Multiplayer'); await nav(p, 'Online'); },
+  host: async (p) => { await home(p); await online(p); await nav(p, 'Multiplayer'); await nav(p, 'Online'); await nav(p, 'Host a game'); await p.click('.mp-roster button'); },
+  join: async (p) => { await home(p); await online(p); await nav(p, 'Multiplayer'); await nav(p, 'Online'); await nav(p, 'Join a game'); },
   settings: async (p) => { await home(p); await p.click('.hm-gear'); },
-  intro: async (p) => { await home(p); await nav(p, 'Quick campaign'); await p.waitForSelector('.vs'); },
-  guide: async (p) => { await p.evaluate(() => 0); await p.click('.landing__guest'); await p.waitForSelector('.vs'); await p.click('.vs'); await p.waitForSelector('.guide'); await wait(500); },
+  intro: async (p) => { await home(p); await nav(p, 'Play again'); await p.waitForSelector('.vs'); },
+  guide: async (p) => { await p.evaluate(() => 0); await p.click('.landing__guest'); await p.waitForSelector('.vs'); await p.click('.vs'); await p.waitForSelector('.tip'); await wait(500); },
   handoff: async (p) => { await setup(p, ['harris', 'trump']); await inStore(p, 'S.setState((s)=>({players:s.players.map((q)=>({...q,isBot:false})),activePlayerIndex:1,handoffAckKey:null}))'); await wait(300); },
-  four: async (p) => { await setup(p, ['tooley', 'trump', 'harris', 'lincoln']); },
 };
 const want = sceneArg && sceneArg !== 'all' ? sceneArg.split(',') : Object.keys(scenes);
 const browser = await puppeteer.launch({ headless: 'shell' });
@@ -106,7 +109,7 @@ let failed = 0;
 const shoot = async (name) => {
   const page = await (await browser.createBrowserContext()).newPage();
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
-  if (name !== 'guide') await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, firstRunCoachDismissed: true, guidedOnboardingDone: true })));
+  if (!['guide', 'first'].includes(name)) await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, firstRunCoachDismissed: true, guidedOnboardingDone: true })));
   await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 2 });
       // E2_NOTCH=1 applies an iPhone's camera and home-bar insets, which a plain browser reports as zero.
       if (process.env.E2_NOTCH) await (await page.createCDPSession()).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, bottom: 21, top: 0 } });
@@ -118,7 +121,7 @@ const shoot = async (name) => {
     await page.setViewport({ width: w, height: h, deviceScaleFactor: w < 1000 ? 2 : 1 });
     await wait(700);
     await page.screenshot({ path: `${out}/${name}-${w}x${h}.jpg`, type: 'jpeg', quality: 82 });
-    if (name === 'board') console.log(w, h, 'map', await page.evaluate(() => { const r = document.querySelector('.mv-shadow')?.getBoundingClientRect(); return r ? `${Math.round((r.width * r.height) / innerWidth / innerHeight * 100)}%` : 'none'; }));
+    if (name === 'board') console.log(w, h, 'map', await page.evaluate(() => { const r = document.querySelector('.bd-map')?.getBoundingClientRect(); return r ? `${Math.round((r.width * r.height) / innerWidth / innerHeight * 100)}%` : 'none'; }));
   }
   await page.browserContext().close();
 };
