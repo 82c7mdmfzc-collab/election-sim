@@ -45,7 +45,8 @@ export interface SkillV3 {
   quick?: Partial<Omit<SkillV3, 'quick'>>;
 }
 export const SKILL_V3: Record<BotDifficulty, SkillV3> = {
-  easy: { noise: 0.9, spend: 0.78, coalition: 0.55, disrupt: 0.2, threat: 0.55, dodge: 0.1, networks: 0.35, ability: false, timing: 0, secure: 0.7, drafts: 1, moves: 16, quick: { spend: 0.7, coalition: 0.45, noise: 1, moves: 12 } },
+  // Pitched so that someone new, doing only what the screen suggests, wins about four games in ten.
+  easy: { noise: 1, spend: 0.64, coalition: 0.4, disrupt: 0.2, threat: 0.55, dodge: 0.1, networks: 0.35, ability: false, timing: 0, secure: 0.7, drafts: 1, moves: 9, quick: { spend: 0.66, coalition: 0.4, noise: 1, moves: 10 } },
   medium: { noise: 0.7, spend: 0.88, coalition: 0.75, disrupt: 0.4, threat: 0.7, dodge: 0.3, networks: 0.55, ability: true, timing: 0.5, secure: 0.85, drafts: 1, moves: 40, quick: { spend: 0.8, coalition: 0.6, noise: 0.85 } },
   hard: { noise: 0.45, spend: 0.96, coalition: 1, disrupt: 0.8, threat: 0.9, dodge: 0.55, networks: 0.9, ability: true, timing: 1, secure: 1, drafts: 1, moves: 90, quick: { networks: 0.2, dodge: 0.35 } },
   impossible: { noise: 0.35, spend: 1, coalition: 1, disrupt: 1, threat: 1, dodge: 0.6, networks: 1, ability: true, timing: 1, secure: 1, drafts: 4, moves: 90, quick: { networks: 0.2, dodge: 0.35 } },

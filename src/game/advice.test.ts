@@ -9,7 +9,7 @@ import { fullCount, resolveTurn, tallyElectoralVotes } from './engine';
 import { nextTip, type TipContext } from './onboarding';
 import { cloneWorking, quoteMove } from './plan';
 import { electionOutlook, holdAt, stampRules, type CampaignMode } from './rules';
-import { STATE_MAP, createInitialGameState } from './statesData';
+import { ALL_STATES, STATE_MAP, createInitialGameState } from './statesData';
 import { booksTotal, decisiveStates, lessons } from './story';
 import type { GameState, PendingPurchase, PlayerState, TurnReport } from './types';
 
@@ -158,6 +158,22 @@ describe('candidate briefs', () => {
 });
 
 describe('results facts', () => {
+  it('keeps the held votes the board showed, apart from undecided states', () => {
+    let apart = 0;
+    for (const { s } of all.filter((x) => x.s.history?.length)) {
+      const h = s.history![s.history!.length - 1];
+      for (const p of s.players) {
+        const want = ALL_STATES.filter((st) => {
+          const row = s.rungs[st.id] ?? {}; const mine = row[p.id] ?? 0;
+          return s.securedBy[st.id] === p.id || (mine >= holdAt(s, st) && !s.players.some((o) => o.id !== p.id && ((row[o.id] ?? 0) > mine || ((row[o.id] ?? 0) === mine && (s.reachSeq[st.id]?.[o.id] ?? 0) <= (s.reachSeq[st.id]?.[p.id] ?? 0)))));
+        }).reduce((a, st) => a + st.electoralVotes, 0);
+        expect(h.held![p.id]).toBe(want);
+        if (want !== h.ev[p.id]) apart++;
+      }
+    }
+    expect(apart).toBeGreaterThan(10);
+  });
+
   const { s } = games[0][games[0].length - 1];
   const result = fullCount(s);
 

@@ -184,13 +184,19 @@ export function nightScript(state: Pick<GameState, 'rungs' | 'securedBy' | 'play
 
 export interface Lesson { title: string; text: string; states?: StateId[] }
 
-/** Round after which the winner led for good, or null if they led throughout. */
-export function turningPoint(history: readonly RoundRecord[], winner: PlayerId): RoundRecord | null {
+/** Index of the last round the winner did not lead outright, by the totals the board showed. -1 if they always led. */
+function lastBehind(history: readonly RoundRecord[], winner: PlayerId): number {
   let at = -1;
   history.forEach((h, i) => {
-    const mine = h.ev[winner] ?? 0;
-    if (Object.entries(h.ev).some(([id, v]) => id !== winner && v >= mine)) at = i;
+    const votes = h.held ?? h.ev; const mine = votes[winner] ?? 0;
+    if (Object.entries(votes).some(([id, v]) => id !== winner && v >= mine)) at = i;
   });
+  return at;
+}
+
+/** Round in which the winner went ahead for good, or null if there was none before the count. */
+export function turningPoint(history: readonly RoundRecord[], winner: PlayerId): RoundRecord | null {
+  const at = lastBehind(history, winner);
   return at < 0 ? null : history[at + 1] ?? null;
 }
 
@@ -228,8 +234,10 @@ export function lessons(state: GameState, result: ElectoralResult, me: PlayerId)
     const turn = turningPoint(history, winner);
     if (turn) {
       const took = biggest(turn.flips.filter(([, p]) => p === winner).map(([s]) => s)).slice(0, 2);
-      out.push({ title: `Turning point: round ${turn.round}`, text: took.length ? `${name(winner)} took ${took.map((s) => STATE_MAP[s].name).join(' and ')} and led from then on.` : `${name(winner)} moved ahead and stayed there.`, states: took });
-    } else out.push({ title: 'Never behind', text: `${name(winner)} led from the first round.` });
+      out.push({ title: `Turning point: round ${turn.round}`, text: took.length ? `${name(winner)} moved ahead in ${took.map((s) => STATE_MAP[s].name).join(' and ')} and led the race from then on.` : `${name(winner)} moved ahead and stayed there.`, states: took });
+    } else if (lastBehind(history, winner) < 0) out.push({ title: 'Never behind', text: `${name(winner)} led from the first round.` });
+    else if (result.decidedBy === 'tiebreak') out.push({ title: 'Level to the end', text: 'Nothing separated the leaders, so it went to a tiebreak.' });
+    else out.push({ title: 'Won on the night', text: `${name(winner)} did not lead when the count began. ${result.decidedBy === 'transfer' ? 'States passed on from campaigns that dropped out made the difference.' : 'States nobody held made the difference.'}` });
   }
   const close = decisiveStates(state, result, state.modifiers?.winThreshold ?? 270);
   if (close.length) out.push({ title: 'Decided by', text: `${close.map((s) => STATE_MAP[s].name).join(', ')}. Without ${close.length > 1 ? 'them' : 'it'}, no majority.`, states: close });

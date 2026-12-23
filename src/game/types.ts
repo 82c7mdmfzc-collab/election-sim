@@ -266,6 +266,8 @@ export interface TurnReport {
 export interface RoundRecord {
   round: number;
   ev: Record<PlayerId, number>;
+  /** Rules 3: votes of states held, the totals the board shows. */
+  held?: Record<PlayerId, number>;
   /** States that changed hands this round. */
   flips: [StateId, PlayerId][];
   /** Rules 3: each campaign's money this round. */

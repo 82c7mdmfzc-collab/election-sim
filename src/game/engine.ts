@@ -539,6 +539,16 @@ function countVotes(
   return { evByPlayer, stateLeaders };
 }
 
+/** Votes of states each campaign holds or has secured, leaving out undecided ones. */
+function heldVotes(state: GameState, active: readonly PlayerState[], leaders: Record<string, string | null>): Record<string, number> {
+  const out: Record<string, number> = Object.fromEntries(active.map((p) => [p.id, 0]));
+  for (const s of ALL_STATES) {
+    const lead = leaders[s.id];
+    if (lead && (state.securedBy[s.id] === lead || (state.rungs[s.id]?.[lead] ?? 0) >= holdAt(state, s))) out[lead] += s.electoralVotes;
+  }
+  return out;
+}
+
 export interface UndecidedRow {
   id: string; influence: number; support: number; total: number;
   /** Votes held across the coalitions this state belongs to: settles a tie. */
@@ -1113,7 +1123,7 @@ function resolveTurnV2(
   next.history = [...(state.history ?? []), {
     round: state.turn, ev: evByPlayer,
     flips: ALL_STATES.filter((s) => stateLeaders[s.id] && stateLeaders[s.id] !== before[s.id]).map((s) => [s.id, stateLeaders[s.id]!] as [string, string]),
-    ...(v3 ? { books: Object.fromEntries(plans.map(({ player: { id }, items }) => [id, {
+    ...(v3 ? { held: heldVotes(next, active, stateLeaders), books: Object.fromEntries(plans.map(({ player: { id }, items }) => [id, {
       spent: items.reduce((a, i) => a + i.cost, 0), base: ledger[id].base,
       coalition: sum(ledger[id].coalitions), network: sum(ledger[id].networks),
       wasted: wasted[id] ?? 0, forfeited: forfeited[id] ?? 0,

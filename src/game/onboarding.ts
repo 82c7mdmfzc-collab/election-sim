@@ -90,6 +90,8 @@ export function nextTip(s: GameState, me: PlayerState, x: TipContext, seen: Read
     lost && lost.type === 'coalition' && { id: 'lost', title: 'You lost a coalition.', text: `${lost.forfeited ? `${k(lost.forfeited)} of unspent reserve went with it. ` : ''}Hold more of its votes than anyone to win it back.` },
     clash && clash.type === 'clash' && { id: 'clash', title: 'A collision.', text: clash.opened ? 'You both landed on the same level in an untouched state, so each keeps one influence.' : 'You matched a rival exactly. Neither side advances and half the money comes back.' },
     own.length > 0 && reserve && { id: 'reserve', title: `${groupDisplayName(STATE_GROUP_MAP[reserve[0]])} is paying you.`, text: 'That money can only be spent in its own states, and it is always used first.' },
+    // Most of a round's income is still here: newcomers save by accident.
+    x.cash > (me.baseIncome ?? 250) * 1.8 && { id: 'spend', title: `You have ${k(x.cash)} to use.`, text: 'Buy in several states every round. Money you keep earns nothing and wins no votes.' },
     ...(() => {
       const id = mine.find((m) => need(m, holdAt(s, STATE_MAP[m])) > 0 && canAdd(s, me, m, x) && bestRival(m) < holdAt(s, STATE_MAP[m]));
       return [!!id && { id: 'hold', title: `${STATE_MAP[id].name} is not held yet.`, text: `${need(id, holdAt(s, STATE_MAP[id]))} more influence holds it. Only held states count for coalitions.`, states: [id] }];
