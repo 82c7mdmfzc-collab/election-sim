@@ -2,6 +2,9 @@
  * Screenshots of real screens in a prepared match.
  *   node scripts/e2/shots.mjs <outDir> [scene,scene…] [WxH,WxH…]
  * Needs the dev server (port 5199, or E2_URL).
+ * App Store sizes, as PNG:
+ *   E2_PNG=1 E2_SCALE=3 E2_NOTCH=1 node scripts/e2/shots.mjs <outDir> state,coalitions 912x420
+ *   E2_PNG=1 E2_SCALE=2 node scripts/e2/shots.mjs <outDir> state,coalitions 1366x1024
  */
 import puppeteer from 'puppeteer';
 import { mkdirSync } from 'node:fs';
@@ -75,6 +78,8 @@ const scenes = {
   night: async (p) => { await setup(p, ['harris', 'trump']); await finish(p); await wait(5200); },
   nightover: async (p) => { await setup(p, ['harris', 'trump']); await finish(p); await wait(1500); await p.click('.night'); await wait(700); },
   results: async (p) => { await setup(p, ['harris', 'trump']); await finish(p); await wait(1500); await p.click('.night'); await wait(700); await p.click('.night-third button'); await wait(1200); },
+  /** Longest names and most rows. */
+  results4: async (p) => { await setup(p, ['washington', 'trump', 'lincoln', 'starmer']); await finish(p); await wait(1500); await p.click('.night'); await wait(700); await p.click('.night-third button'); await wait(1200); },
   front: async () => {},
   home: async (p) => { await home(p); },
   resume: async (p) => { await setup(p, ['harris', 'trump']); await p.click('.rb-menu'); await nav(p, 'Save and leave'); },
@@ -118,9 +123,12 @@ const shoot = async (name) => {
   await wait(400);
   try { await scenes[name](page); } catch (e) { failed++; console.log(name, 'FAILED', e.message.split('\n')[0], await page.evaluate(() => document.body.innerText.slice(0, 200))); }
   for (const [w, h] of sizes) {
-    await page.setViewport({ width: w, height: h, deviceScaleFactor: w < 1000 ? 2 : 1 });
+    await page.setViewport({ width: w, height: h, deviceScaleFactor: Number(process.env.E2_SCALE) || (w < 1000 ? 2 : 1) });
     await wait(700);
-    await page.screenshot({ path: `${out}/${name}-${w}x${h}.jpg`, type: 'jpeg', quality: 82 });
+    await page.screenshot(process.env.E2_PNG ? { path: `${out}/${name}-${w}x${h}.png` } : { path: `${out}/${name}-${w}x${h}.jpg`, type: 'jpeg', quality: 82 });
+    // Text cut off sideways: scores in the results table, labels in a row of choices.
+    const cut = await page.evaluate(() => [...document.querySelectorAll('.res-scroll, .res-rank td, .pick button, .pick > div, .night-seat b')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className || e.tagName}:${e.textContent.slice(0, 20)}`));
+    if (cut.length) { failed++; console.log(name, `${w}x${h}`, 'CUT OFF', cut); }
     if (name === 'board') console.log(w, h, 'map', await page.evaluate(() => { const r = document.querySelector('.bd-map')?.getBoundingClientRect(); return r ? `${Math.round((r.width * r.height) / innerWidth / innerHeight * 100)}%` : 'none'; }));
   }
   await page.browserContext().close();

@@ -1,6 +1,6 @@
 # Releasing Elector 2.1
 
-Released on 23 December 2026: backend, website and TestFlight (2.1, build 8). The App Store and Google Play releases, and everything unticked below, are still to do.
+Released on 23 December 2026: backend, website and iOS (2.1, build 9, sent to App Review). Google Play, and everything unticked below, are still to do.
 
 > **Merging to `main` deploys everything at once.** The site, `deploy-db.yml` (SQL) and `deploy-functions.yml` all start together, in no fixed order. 2.1 needs an order, so follow the steps below before you merge.
 
@@ -46,9 +46,10 @@ Hold the release if two of five cannot answer 2 or 3, or if nobody beats Easy by
 
 ## 4. Stores
 
-- [x] Version 2.1, iOS build 8. Raise the Android build number when building it
+- [x] Version 2.1, iOS build 9. Raise the Android build number when building it
 - [x] New app icon approved and applied to every app ([master](art/app-icon-1024.png)). Upload the same file as the Play listing icon at 512×512
-- [ ] New screenshots and description. See [ART_SPEC.md](ART_SPEC.md)
+- [x] New App Store screenshots and description (made with `scripts/e2/shots.mjs`)
+- [ ] New Google Play screenshots and description
 - [ ] Have someone review the use of real politicians for each store and country
 - [ ] Phased release. Watch crashes, finished matches and stalled online rooms for 48 hours
 - [ ] Do not raise the forced-update minimum until 2.1 has been live a week
