@@ -37,12 +37,12 @@ export function toBotView(state: GameState): BotView {
   return view as unknown as BotView;
 }
 
-export interface Skill { noise: number; spend: number; coalition: number; threat: number; dodge: number; drafts: number; ability: boolean; networks: number }
+export interface Skill { noise: number; spend: number; coalition: number; threat: number; dodge: number; drafts: number; ability: boolean; networks: number; /** Most purchases in one round. A new campaign does not cover the map. */ moves?: number }
 export const SKILL: Record<BotDifficulty, Skill> = {
-  easy: { noise: 1.1, spend: 0.72, coalition: 0.3, threat: 0.35, dodge: 0, drafts: 1, ability: false, networks: 0.1 },
+  easy: { noise: 1.1, spend: 0.72, coalition: 0.3, threat: 0.35, dodge: 0, drafts: 1, ability: false, networks: 0.1, moves: 16 },
   medium: { noise: 0.95, spend: 0.88, coalition: 0.6, threat: 0.7, dodge: 0.4, drafts: 1, ability: true, networks: 0.5 },
   hard: { noise: 0.9, spend: 0.95, coalition: 1, threat: 0.8, dodge: 0.7, drafts: 1, ability: true, networks: 1 },
-  impossible: { noise: 0.5, spend: 1, coalition: 1, threat: 0.85, dodge: 0.7, drafts: 14, ability: true, networks: 1 },
+  impossible: { noise: 0.5, spend: 1, coalition: 1, threat: 0.85, dodge: 0.7, drafts: 4, ability: true, networks: 1 },
 };
 
 /** Cash that is worth about one electoral vote late in a match. */
@@ -97,10 +97,11 @@ export function evaluate(view: GameState, id: string): number {
     if (mine >= t.carry[s.id] && mine >= r.level) for (const g of STATE_GROUPS_BY_STATE[s.id] ?? []) share[g] = (share[g] ?? 0) + s.electoralVotes;
   }
   let income = 0;
+  const pay = rulesFor(view).coalitionMult;
   for (const g of STATE_GROUPS) {
     const f = (share[g.id] ?? 0) / g.totalEV;
-    income += g.bonusPayout * (1 + (t.me.payoutModifiers[g.id] ?? 0)) * (f > 0.5 ? 1 : f * 0.5);
-    if (view.stateGroupDominance[g.id] && view.stateGroupDominance[g.id] !== id) income -= g.bonusPayout * 0.5;
+    income += pay * g.bonusPayout * (1 + (t.me.payoutModifiers[g.id] ?? 0)) * (f > 0.5 ? 1 : f * 0.5);
+    if (view.stateGroupDominance[g.id] && view.stateGroupDominance[g.id] !== id) income -= pay * g.bonusPayout * 0.5;
   }
   const cash = t.me.nationalCash + Object.values(t.me.groupWallets).reduce((a, b) => a + b, 0) * 0.7;
   const spendable = t.rounds > 0 ? cash + income * Math.max(0, t.rounds - 1) : 0;
@@ -141,6 +142,7 @@ function draft(view: GameState, id: string, k: Skill, who: Personality, rng: () 
 
   // What each coalition is worth to me per vote still needed.
   const pull: Record<string, number> = {};
+  const pay = rulesFor(view).coalitionMult;
   for (const g of STATE_GROUPS) {
     let mine = 0; let within = 0;
     for (const sid of g.members) {
@@ -150,8 +152,8 @@ function draft(view: GameState, id: string, k: Skill, who: Personality, rng: () 
       else if (r < t.need[sid]) within += s.electoralVotes;
     }
     const gap = g.totalEV / 2 - mine;
-    if (gap < 0 || within < gap || t.rounds < 1) { pull[g.id] = gap < 0 ? (g.bonusPayout * t.rounds) / g.totalEV / 2 : 0; continue; }
-    const value = g.bonusPayout * (1 + (t.me.payoutModifiers[g.id] ?? 0)) * Math.max(0, t.rounds - 0.5);
+    if (gap < 0 || within < gap || t.rounds < 1) { pull[g.id] = gap < 0 ? (pay * g.bonusPayout * t.rounds) / g.totalEV / 2 : 0; continue; }
+    const value = pay * g.bonusPayout * (1 + (t.me.payoutModifiers[g.id] ?? 0)) * Math.max(0, t.rounds - 0.5);
     pull[g.id] = (value / (gap + g.totalEV * 0.12)) * Math.max(0.35, mine / g.totalEV + 0.35);
   }
 
@@ -200,7 +202,7 @@ function draft(view: GameState, id: string, k: Skill, who: Personality, rng: () 
     return best;
   };
   const options = new Map<US_State, Option>(ALL_STATES.map((s) => [s, rate(s)]));
-  for (let step = 0; step < 90 && working.nationalCash > floor; step++) {
+  for (let step = 0; step < (k.moves ?? 90) && working.nationalCash > floor; step++) {
     let pick: US_State | null = null;
     let top = 0;
     for (const [s, o] of options) if (o && o.score > top) { top = o.score; pick = s; }

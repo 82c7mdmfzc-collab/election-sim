@@ -15,7 +15,7 @@
 
 /* ── Race bar ── */
 .rb { grid-column: 1; display: flex; align-items: center; gap: 8px; padding: 4px 10px 0 8px; min-width: 0; z-index: 2; }
-.rb-menu { width: 44px; height: 42px; display: grid; place-content: center; gap: 4px; flex: none; }
+.rb-menu { width: 44px; height: 44px; display: grid; place-content: center; gap: 4px; flex: none; }
 .rb-menu i { width: 19px; height: 2.5px; border-radius: 2px; background: var(--mute); }
 .rb-seat { display: flex; align-items: center; gap: 7px; height: 42px; flex: none; position: relative; }
 .rb-seat--r { flex-direction: row-reverse; }
@@ -50,6 +50,8 @@
 .mv-side { fill: #7d6d4d; }
 .mv-s path:first-child { stroke: rgba(30, 24, 12, .55); stroke-width: 1.3; stroke-linejoin: round; transition: fill .45s var(--ease); cursor: pointer; }
 .mv-s { transition: opacity .2s; }
+.mv-s:focus { outline: none; }
+.mv-s:focus-visible path:first-child { stroke: #fff; stroke-width: 5; }
 .mv-s.is-dim { opacity: .3; }
 .mv-hatch { opacity: .62; pointer-events: none; }
 .mv-relief { pointer-events: none; }
@@ -119,9 +121,9 @@
 
 .plan-empty { margin: auto; text-align: center; font-size: 16px; line-height: 1.2; font-weight: 600; color: var(--mute); }
 .plan-row { display: flex; background: var(--room-2); border-radius: 5px; box-shadow: inset 3px 0 0 var(--paper); animation: slide .16s var(--ease); flex: none; }
-.plan-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 4px 0 11px !important; font-size: 15.5px !important; }
+.plan-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 4px 0 11px !important; font-size: 15.5px !important; }
 .plan-main b { font: 400 15px/1 var(--slab); } .plan-main span { flex: 1; min-width: 0; text-align: left; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .plan-main small { font-weight: 600; font-size: 14px; color: var(--mute); }
-.plan-x { width: 38px; display: grid; place-items: center; color: var(--mute) !important; }
+.plan-x { width: 44px; display: grid; place-items: center; color: var(--mute) !important; }
 
 .tk { display: flex; flex-direction: column; gap: 4px; }
 .tk-row { display: grid; grid-template-columns: 52px 1fr 18px; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: var(--mute); }
@@ -177,7 +179,7 @@
 .menu-btn--main { background: var(--paper) !important; color: var(--paper-ink) !important; } .menu-btn--warn { color: #ffb39c !important; }
 @media (max-height: 340px) { .has-plan .news { display: none; } .has-plan .abil { min-height: 40px; } .has-plan .abil small { display: none; } .has-plan .abil .sig { width: 26px; height: 26px; } .abil strong { font-size: 14px; } .news { min-height: 40px; font-size: 13px !important; } }
 @media (max-width: 700px) { .rb-seat--n { grid-template: 1fr / 26px 1fr; column-gap: 4px; } .rb-seat--n .rb-face { width: 26px; height: 30px; grid-row: 1; } .rb-seat--n .rb-num { font-size: 16px; } .rb-mini { display: none; } }
-@media (max-width: 700px) { .rb { gap: 5px; padding-right: 6px; } .rb-menu { width: 36px; margin-left: -4px; } .rb-num { font-size: 20px; } .rb-day strong { font-size: 16px; } .rb-day { min-width: 0; } .tk-row { grid-template-columns: 42px 1fr 14px; gap: 4px; } .act span { font-size: 14px; } .tabs button { font-size: 14px !important; gap: 4px; } }
+@media (max-width: 700px) { .rb { gap: 5px; padding-right: 6px; } .rb-menu { margin: 0 -4px 0 -8px; } .rb-num { font-size: 20px; } .rb-day strong { font-size: 16px; } .rb-day { min-width: 0; } .tk-row { grid-template-columns: 42px 1fr 14px; gap: 4px; } .act span { font-size: 14px; } .tabs button { font-size: 14px !important; gap: 4px; } }
 @media (min-height: 600px) {
   .bd { grid-template-rows: 64px 1fr; --rail: clamp(280px, 24vw, 340px); } .rl { gap: 10px; padding: 12px 8px 12px 0; } .rl-body { gap: 10px; }
   .rb { gap: 14px; padding: 8px 18px 0 12px; } .rb-face { width: 46px; height: 46px; } .rb-num { font-size: 32px; } .rb-track { height: 24px; } .rb-day strong { font-size: 23px; } .rb-day span { font-size: 14px; }
@@ -211,3 +213,9 @@
 .rc-books { display: flex; justify-content: space-between; align-items: center; min-height: 44px; font-size: 14.5px !important; font-weight: 600 !important; color: var(--mute) !important; } .rc-books b { color: var(--chalk); } .rc-books u { text-underline-offset: 3px; color: var(--paper-2); }
 .rc-ledger li { display: flex; gap: 7px; align-items: center; font-size: 14.5px; font-weight: 600; min-height: 26px; } .rc-ledger i { width: 9px; height: 9px; border-radius: 2px; background: var(--ink); } .rc-ledger span { flex: 1; } .rc-ledger b { font-weight: 800; } .rc-ledger small { color: var(--mute); min-width: 40px; text-align: right; }
 @media (max-height: 340px) { .rc-title { min-height: 26px; } .rc-title strong { font-size: 18px; } .rc-beat { padding: 4px 7px; } .rc-beat strong { font-size: 13.5px; } .rc-beat small { font-size: 12px; } .rc-votes b { font-size: 17px; } .rl-ability .rl-note { display: none; } .sig--big { width: 44px; height: 44px; } .rl-lede { font-size: 15px; } .rl-pick { font-size: 14px; } }
+
+.plan-clear.is-asking { color: var(--act) !important; }
+.plan-clear { width: 100%; min-height: 44px; font: 600 15px/1 var(--cond) !important; color: var(--mute) !important; text-decoration: underline; text-underline-offset: 3px; }
+
+/* Hawaii is smaller than its name, so the name sits on the water. */
+.mv-l.at-sea text { fill: var(--paper) !important; }

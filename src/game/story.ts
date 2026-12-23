@@ -104,6 +104,7 @@ const CLOSE_CALLS = 5;
 /**
  * Order the count so the suspense is real: secured states, then safe ones from
  * east to west, then the closest races, ending on the state that crosses the line
+ * (or that one and whatever was still out)
  * whenever the night is close enough to have one.
  */
 export function nightScript(state: Pick<GameState, 'rungs' | 'securedBy' | 'players'>, result: ElectoralResult, longitude: (id: StateId) => number, line = 270): NightStep[] {
@@ -135,6 +136,8 @@ export function nightScript(state: Pick<GameState, 'rungs' | 'securedBy' | 'play
   const contested = open.filter((id) => Object.values(state.rungs[id] ?? {}).filter((n) => n > 0).length > 1);
   const rank = (list: StateId[]) => [...list].sort((a, b) => margin(a) - margin(b) || STATE_MAP[b].electoralVotes - STATE_MAP[a].electoralVotes);
   const finale: StateId[] = [];
+  /** Already decided by the time they report. */
+  const rest: StateId[] = [];
   if (winner) {
     let without = stages[0].evByPlayer[winner] ?? 0;
     for (const id of rank(contested.filter((x) => first[x] === winner)).slice(0, 3)) {
@@ -142,10 +145,15 @@ export function nightScript(state: Pick<GameState, 'rungs' | 'securedBy' | 'play
       finale.push(id); without -= STATE_MAP[id].electoralVotes;
     }
     if (without >= line) finale.length = 0; // a landslide: do not pretend otherwise
+    // Biggest last, so the line is crossed as late as the numbers honestly allow.
+    finale.sort((a, b) => STATE_MAP[a].electoralVotes - STATE_MAP[b].electoralVotes);
+    let run = without;
+    const at = finale.findIndex((id) => (run += STATE_MAP[id].electoralVotes) >= line);
+    rest.push(...finale.splice(at + 1));
   }
-  const close = rank(contested.filter((id) => !finale.includes(id) && margin(id) <= 1)).slice(0, CLOSE_CALLS - finale.length).reverse();
-  const slow = [...close, ...finale.reverse()];
-  const safe = open.filter((id) => !slow.includes(id)).sort((a, b) => longitude(b) - longitude(a));
+  const close = rank(contested.filter((id) => !finale.includes(id) && !rest.includes(id) && margin(id) <= 1)).slice(0, CLOSE_CALLS - finale.length).reverse();
+  const slow = [...close, ...finale];
+  const safe = open.filter((id) => !slow.includes(id) && !rest.includes(id)).sort((a, b) => longitude(b) - longitude(a));
 
   if (secured.length) take({ kind: 'secured', states: secured }, first, 1500);
   const waves = Math.min(4, Math.max(1, Math.ceil(safe.length / 9)));
@@ -157,6 +165,7 @@ export function nightScript(state: Pick<GameState, 'rungs' | 'securedBy' | 'play
     const deciding = i === slow.length - 1 && finale.length > 0;
     take({ kind: 'close', states: [id], margin: margin(id), deciding }, first, deciding ? 2300 : 1300);
   });
+  if (rest.length) take({ kind: 'batch', states: rest }, first, 950);
   for (let i = 1; i < stages.length; i++) {
     const out = stages[i - 1].eliminated;
     if (!out) continue;

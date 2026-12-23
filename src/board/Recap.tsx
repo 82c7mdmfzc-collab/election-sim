@@ -1,20 +1,15 @@
 /** What just happened, played on the map in a few seconds, then the books. */
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { ABILITIES, ARCHETYPES, abilityOf } from '../game/abilities';
 import { CANDIDATE_MAP } from '../game/candidates';
 import { NATIONAL_GROUP_MAP, STATE_GROUP_MAP, groupDisplayName } from '../game/config';
-import { roundBeats, type Beat } from '../game/story';
+import type { Beat } from '../game/story';
 import { STATE_MAP } from '../game/statesData';
 import { useElectoralResult, useGameStore, usePlayerColors } from '../game/store';
 import type { PlayerState } from '../game/types';
 import { AudioManager } from '../utils/audioManager';
-import { motionReduced } from '../utils/appearance';
-import { haptic } from '../utils/haptics';
 import { Portrait } from '../components/Portrait';
 import { brightOf, inkOf, money } from '../ui/ink';
-import type { Tile, Tiles } from './MapView';
-
-const BEAT_MS = 1050;
 
 const list = (names: string[], max = 2) => {
   const shown = names.slice(0, max);
@@ -46,41 +41,6 @@ function words(b: Beat, me: string, players: PlayerState[]): { who: string | nul
     }
     case 'headline': return { who: b.playerId, head: `${name(b.playerId)} ${v(b.playerId, 'win', 'wins')} the debate`, body: `${states(b.states)} pays ${money(b.amount)}` };
   }
-}
-
-const FX: Record<Beat['kind'], Tile['fx'] | undefined> = { ability: 'call', clash: 'clash', blocked: 'clash', flip: 'flip', secure: 'secure', coalition: undefined, headline: 'call' };
-const SOUND: Record<Beat['kind'], string> = { ability: 'dominate', clash: 'clash', blocked: 'clash', flip: 'buy', secure: 'confirm', coalition: 'income', headline: 'income' };
-
-/** Drives the recap. The caller draws `tiles` on the map and `panel` in the rail. */
-export function useRecap(me: PlayerState, live: Tiles): { tiles: Tiles; at: number; beats: Beat[]; done: boolean; skip: () => void } {
-  const report = useGameStore((s) => s.lastTurnReport);
-  const colors = usePlayerColors();
-  const beats = useMemo(() => (report ? roundBeats(report, me.id) : []), [report, me.id]);
-  const [at, setAt] = useState(() => (motionReduced() ? beats.length : 0));
-  const done = at >= beats.length;
-
-  useEffect(() => {
-    if (done) { AudioManager.play('round_end'); return; }
-    const b = beats[at];
-    AudioManager.play(SOUND[b.kind]);
-    if (b.kind === 'clash' && b.playerIds.includes(me.id)) haptic('error');
-    const t = window.setTimeout(() => setAt((n) => n + 1), BEAT_MS);
-    return () => window.clearTimeout(t);
-  }, [at, done, beats, me.id]);
-
-  const tiles = useMemo(() => {
-    const out: Tiles = { ...live };
-    // States that have not been announced yet still show who held them before.
-    beats.forEach((b, i) => {
-      if (b.kind !== 'flip' || i <= at) return;
-      for (const s of b.states) { const from = b.from[s]; out[s] = from ? { owner: colors[from]?.id, level: 1 } : { level: 0 }; }
-    });
-    const now = beats[at];
-    if (now && 'states' in now) for (const s of now.states) out[s] = { ...out[s], fx: FX[now.kind], beat: at };
-    if (now?.kind === 'coalition') for (const g of now.groups) for (const s of STATE_GROUP_MAP[g]?.members ?? []) out[s] = { ...out[s], lit: true };
-    return out;
-  }, [live, beats, at, colors]);
-  return { tiles, at, beats, done, skip: () => setAt(beats.length) };
 }
 
 export function RecapRail({ me, at, beats, done, skip, onNext, waiting }: { me: PlayerState; at: number; beats: Beat[]; done: boolean; skip: () => void; onNext: () => void; waiting: boolean }) {

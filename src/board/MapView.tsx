@@ -28,7 +28,7 @@ export interface Tile {
 export type Tiles = Record<string, Tile>;
 
 const STRENGTH = [0, 0.68, 0.93, 1];
-export const tileFill = (t: Tile) => (t.owner ? mix(themePaper(), inkOf(t.owner), STRENGTH[t.level]) : themePaper());
+const tileFill = (t: Tile) => (t.owner ? mix(themePaper(), inkOf(t.owner), STRENGTH[t.level]) : themePaper());
 
 /** States too small to label or tap: they get a card in the open water beside them. */
 const CARDS: Record<string, [number, number]> = {
@@ -37,21 +37,31 @@ const CARDS: Record<string, [number, number]> = {
   NJ: [872, 294], DE: [872, 356], MD: [872, 418], DC: [872, 480],
 };
 const CARD_W = 60, CARD_H = 54;
+/** On the smallest phones the cards widen toward open water and hold one line of readable type. */
+const SLIM_W = 74;
+const SLIM_X: Record<number, number> = { 731: 708, 795: 786, 938: 925, 872: 847 };
 const INLINE = new Set(['TN', 'KY', 'NC', 'VA', 'IN', 'SC', 'LA', 'MS']);
 const NUDGE: Record<string, [number, number]> = { FL: [4, -4], LA: [-6, -2], MI: [4, 6], HI: [-42, -14], KY: [-4, 4], TN: [8, 0], NY: [-6, 2], WV: [-4, 3], ID: [8, 6], ME: [3, 0], CA: [-2, -8] };
 
 const VIEW = `16 14 986 ${MAP_H - 26}`;
 const HATCH: PlayerColorId[] = ['red', 'blue', 'green', 'purple'];
 
-const Shape = memo(function Shape({ id, tile }: { id: string; tile: Tile }) {
+/** What a screen reader says for a state: name, size, standing and this round's plan. */
+const STANDING = ['no one leads', 'influence placed', 'carried', 'secured'];
+function spoken(id: string, tile: Tile): string {
+  const s = STATE_MAP[id];
+  return `${s.name}, ${s.electoralVotes} electoral votes, ${STANDING[tile.level]}${tile.owner && tile.level ? ` by ${tile.owner}` : ''}${tile.plan ? `, ${tile.plan} planned` : ''}`;
+}
+
+const Shape = memo(function Shape({ id, tile, live }: { id: string; tile: Tile; live: boolean }) {
   return (
-    <g className={`mv-s${tile.dim ? ' is-dim' : ''}`} data-state={id}>
+    <g className={`mv-s${tile.dim ? ' is-dim' : ''}`} data-state={id} {...(live ? { tabIndex: 0, role: 'button', 'aria-label': spoken(id, tile) } : {})}>
       <path d={SHAPES[id].d} fill={tileFill(tile)} />
       {tile.rival && tile.level < 3 && <path d={SHAPES[id].d} fill={`url(#hatch-${tile.rival})`} className="mv-hatch" />}
       {tile.lit && <path d={SHAPES[id].d} className="mv-lit" />}
     </g>
   );
-}, sameTile);
+}, (a, b) => a.live === b.live && sameTile(a, b));
 
 function sameTile(a: { id: string; tile: Tile }, b: { id: string; tile: Tile }) {
   const x = a.tile, y = b.tile;
@@ -71,7 +81,7 @@ const Label = memo(function Label({ id, tile, size }: { id: string; tile: Tile; 
   const x = s.x + dx, y = s.y + dy;
   const card = CARDS[id];
   const onInk = tile.level >= 1;
-  const cls = `mv-l${onInk ? ' on-ink' : ''}${tile.dim ? ' is-dim' : ''}`;
+  const cls = `mv-l${onInk ? ' on-ink' : ''}${id === 'HI' ? ' at-sea' : ''}${tile.dim ? ' is-dim' : ''}`;
   const plan = tile.plan ? (px: number, py: number) => (
     <g className="mv-plan" transform={`translate(${px} ${py})`} key={tile.plan}>
       <rect x={-size * 0.95} y={-size * 0.62} width={size * 1.9} height={size * 1.24} rx={size * 0.3} />
@@ -80,16 +90,22 @@ const Label = memo(function Label({ id, tile, size }: { id: string; tile: Tile; 
   ) : null;
 
   if (card) {
-    const [cx, cy] = card;
+    const cy = card[1];
+    const slim = size > 24;
+    const cx = slim ? SLIM_X[card[0]] : card[0], w = slim ? SLIM_W : CARD_W;
     return (
       <g className={cls} data-state={id}>
-        <path className="mv-lead" d={`M${s.x} ${s.y}L${cx < 850 ? cx + CARD_W / 2 : cx} ${cx < 850 ? cy + CARD_H : cy + CARD_H / 2}`} />
-        <rect className="mv-card" x={cx} y={cy} width={CARD_W} height={CARD_H} rx="7" fill={tileFill(tile)} />
-        {tile.rival && tile.level < 3 && <rect x={cx} y={cy} width={CARD_W} height={CARD_H} rx="7" fill={`url(#hatch-${tile.rival})`} className="mv-hatch" />}
-        {tile.level === 3 && <rect className="mv-card-brass" x={cx + 2.5} y={cy + 2.5} width={CARD_W - 5} height={CARD_H - 5} rx="5" />}
-        <text x={cx + CARD_W / 2} y={cy + CARD_H * 0.47} fontSize="25">{id}</text>
-        <text x={cx + CARD_W / 2} y={cy + CARD_H * 0.86} fontSize="20" className="mv-ev">{ev}</text>
-        {plan?.(cx + CARD_W - 4, cy + 2)}
+        <path className="mv-lead" d={`M${s.x} ${s.y}L${cx < 850 ? cx + w / 2 : cx} ${cx < 850 ? cy + CARD_H : cy + CARD_H / 2}`} />
+        <rect className="mv-card" x={cx} y={cy} width={w} height={CARD_H} rx="7" fill={tileFill(tile)} />
+        {tile.rival && tile.level < 3 && <rect x={cx} y={cy} width={w} height={CARD_H} rx="7" fill={`url(#hatch-${tile.rival})`} className="mv-hatch" />}
+        {tile.level === 3 && <rect className="mv-card-brass" x={cx + 2.5} y={cy + 2.5} width={w - 5} height={CARD_H - 5} rx="5" />}
+        {slim
+          ? <text x={cx + w / 2} y={cy + CARD_H * 0.68} fontSize={size}>{id}<tspan className="mv-ev" dx={size * 0.16} fontSize={size * 0.88}>{ev}</tspan></text>
+          : <>
+              <text x={cx + w / 2} y={cy + CARD_H * 0.46} fontSize="25">{id}</text>
+              <text x={cx + w / 2} y={cy + CARD_H * 0.88} fontSize={Math.max(20, size * 0.88)} className="mv-ev">{ev}</text>
+            </>}
+        {plan?.(cx + w - 4, cy + 2)}
       </g>
     );
   }
@@ -136,7 +152,7 @@ export function MapView({ tiles, selected, onSelect, children, className = '' }:
     return () => ro.disconnect();
   }, []);
   // Never below 11px on screen, never comically large on a desktop.
-  const size = Math.round(Math.max(18, Math.min(30, 12.5 / scale)));
+  const size = Math.round(Math.max(18, Math.min(33, 12.6 / scale)));
 
   function pick(e: React.MouseEvent<SVGSVGElement>) {
     if (!onSelect) return;
@@ -155,9 +171,16 @@ export function MapView({ tiles, selected, onSelect, children, className = '' }:
     onSelect(best);
   }
 
+  function press(e: React.KeyboardEvent<SVGSVGElement>) {
+    const id = (e.target as Element).getAttribute('data-state');
+    if (!onSelect || !id || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    onSelect(id);
+  }
+
   const fx = useMemo(() => IDS.filter((id) => tiles[id]?.fx), [tiles]);
   return (
-    <svg ref={ref} className={`mv ${className}`} viewBox={VIEW} onClick={pick} role="group" aria-label="Campaign map of the United States">
+    <svg ref={ref} className={`mv ${className}`} viewBox={VIEW} onClick={pick} onKeyDown={press} role="group" aria-label="Campaign map of the United States">
       <defs>
         {HATCH.map((c) => (
           <pattern key={c} id={`hatch-${c}`} width="13" height="13" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -167,7 +190,7 @@ export function MapView({ tiles, selected, onSelect, children, className = '' }:
       </defs>
       <path d={NATION} className="mv-shadow" transform="translate(5 13)" />
       <path d={NATION} className="mv-side" transform="translate(1.5 6)" />
-      <g className="mv-states">{IDS.map((id) => <Shape key={id} id={id} tile={tiles[id] ?? NONE} />)}</g>
+      <g className="mv-states">{IDS.map((id) => <Shape key={id} id={id} live={!!onSelect} tile={tiles[id] ?? NONE} />)}</g>
       <image href="/assets/board/map-relief.webp" width={MAP_W} height={MAP_H} className="mv-relief" />
       <g className="mv-over">
         {IDS.map((id) => {
@@ -178,7 +201,7 @@ export function MapView({ tiles, selected, onSelect, children, className = '' }:
         {fx.map((id) => <path key={`${id}${tiles[id].beat}`} d={SHAPES[id].d} className={`mv-fx mv-fx--${tiles[id].fx}`} />)}
         {selected && SHAPES[selected] && <path d={SHAPES[selected].d} className="mv-selected" />}
       </g>
-      <g className="mv-labels">{IDS.map((id) => <Label key={id} id={id} tile={tiles[id] ?? NONE} size={size} />)}</g>
+      <g className="mv-labels" aria-hidden="true">{IDS.map((id) => <Label key={id} id={id} tile={tiles[id] ?? NONE} size={size} />)}</g>
       {children}
     </svg>
   );

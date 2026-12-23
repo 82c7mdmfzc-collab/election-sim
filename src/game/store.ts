@@ -973,7 +973,11 @@ export const useGameStore = create<GameStore>()(
           // The reveal fires once, when a fresh online game (turn 1) first arrives.
           const startingOnlineGame =
             cur.phase !== 'PLANNING' && payload.phase === 'PLANNING' && payload.turn === 1;
+          // One id per room and match, so results are recorded once even after a reload.
+          const gameId = cur.lobbyId ? `mp-${cur.lobbyId}` : cur.gameId;
+          if (startingOnlineGame && gameId && gameId !== cur.gameId) trackStartedGame(gameId, 'online', payload.players, payload.turnTimeLimitSec ?? null);
           set((s) => ({
+            gameId,
             // Core GameState
             turn: payload.turn,
             seqCounter: payload.seqCounter,

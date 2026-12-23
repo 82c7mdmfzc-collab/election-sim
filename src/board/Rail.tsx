@@ -27,6 +27,7 @@ import { MusicVolumeBar, SfxVolumeBar } from '../components/MuteButton';
 import { Portrait } from '../components/Portrait';
 import { CloseIcon, UndoIcon, StarIcon } from '../components/icons';
 import { brightOf, inkOf, money } from '../ui/ink';
+import { reasonText } from './reasons';
 import { useCanPlan, useFunds, usePlan } from './useBoard';
 
 export type RailView =
@@ -34,16 +35,6 @@ export type RailView =
   | { kind: 'networks' } | { kind: 'player'; id: string } | { kind: 'ability' } | { kind: 'menu' };
 
 const first = (name: string) => name.split(' ').slice(-1)[0];
-
-/** Why a move is not available, in the player's words. */
-export function reasonText(reason?: string): string {
-  if (!reason) return 'Not available';
-  if (reason.startsWith('Insufficient')) return 'Not enough cash';
-  const cap = reason.match(/can only buy (\d+)/);
-  if (cap) return `First visit: ${cap[1]} at most`;
-  if (reason.startsWith('Exceeds')) return 'Already full';
-  return reason;
-}
 
 function Head({ title, sub, onClose, children }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children?: ReactNode }) {
   return (
@@ -333,6 +324,17 @@ function AbilityView({ me, onClose, onUse }: { me: PlayerState; onClose: () => v
   );
 }
 
+/** Asks once before throwing the round's moves away. Any new move resets the question. */
+function ClearPlan({ onClear }: { onClear: () => void }) {
+  const [asking, setAsking] = useState(false);
+  return (
+    <button type="button" className={`plan-clear${asking ? ' is-asking' : ''}`} onBlur={() => setAsking(false)}
+      onClick={() => { AudioManager.play(asking ? 'quit' : 'click'); if (asking) onClear(); else setAsking(true); }}>
+      {asking ? 'Tap again to clear' : 'Clear plan'}
+    </button>
+  );
+}
+
 function PlanView({ me, armed, setView, onState, news, live }: { news: Headline | null; live: boolean; me: PlayerState; armed: boolean; setView: (v: RailView) => void; onState: (id: string) => void }) {
   const store = useGameStore();
   const plan = usePlan(me.id);
@@ -367,6 +369,7 @@ function PlanView({ me, armed, setView, onState, news, live }: { news: Headline 
               {can && <button type="button" className="plan-x" aria-label={`Remove ${r.id} from the plan`} onClick={() => { AudioManager.play('quit'); store.cancelAllocation(r.kind, r.id); }}><CloseIcon size={14} /></button>}
             </div>
           ))}
+        {can && rows.size > 1 && <ClearPlan key={plan.length} onClear={() => store.clearPlan()} />}
       </div>
     </div>
   );

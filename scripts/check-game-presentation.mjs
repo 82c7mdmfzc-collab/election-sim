@@ -1,4 +1,4 @@
-/** UI regression checks against the local Vite dev server (port 5174).
+/** UI regression checks against the local Vite dev server (port 5174, or ELECTOR_URL).
  * Fixtures modify only the isolated browser's local game store, never an account.
  * Screenshots are written outside the repository for visual inspection.
  */
@@ -6,95 +6,153 @@ import puppeteer from 'puppeteer';
 import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+const url = process.env.ELECTOR_URL ?? 'http://127.0.0.1:5174';
 const output = join(tmpdir(), 'elector-presentation');
 const screenshots = process.argv.includes('--screenshots');
 await mkdir(output, { recursive: true });
 const browser = await puppeteer.launch({ headless: 'shell', protocolTimeout: 30000 });
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-try {
-  const page = await browser.newPage();
-  const errors = [];
-  page.on('pageerror', (error) => errors.push(String(error)));
-  await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true })));
-  await page.setViewport({ width: 1440, height: 900 });
-  await page.goto('http://127.0.0.1:5174', { waitUntil: 'networkidle2' });
-  const shot = async (name) => { console.log('Checking',name); await pause(350); if (screenshots) await page.screenshot({ path: join(output, `${name}.png`) }); };
-  const fits = async (label) => {
-    const overflow = await page.evaluate(() => {
-      const el = document.scrollingElement;
-      return { x: el.scrollWidth - el.clientWidth, y: el.scrollHeight - el.clientHeight };
-    });
-    if (overflow.x > 1 || overflow.y > 1) throw new Error(`${label}: document overflow ${JSON.stringify(overflow)}`);
-  };
-  await shot('title-desktop');
-  await page.click('.title-scene__signin');
-  await page.waitForSelector('.title-account');
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('.title-account', { hidden: true });
-  if (!await page.$eval('.title-scene__signin', (el) => el === document.activeElement)) throw new Error('Sign-in dialog did not restore focus');
-  await page.click('.landing__guest');
-  await page.waitForSelector('.home__hero');
-  await fits('lobby'); await shot('lobby-desktop');
-  await page.click('.home__hero');
-  await page.waitForSelector('.play-mode__modes');
-  await page.locator('button::-p-text(Solo Campaign)').click();
-  await page.waitForSelector('.roster-stage');
-  await fits('roster'); await shot('roster-desktop');
-  await page.setViewport({ width: 568, height: 320 });
-  await shot('roster-compact');
-  await page.click('.setup__start');
-  await page.waitForSelector('.shell');
-  await page.waitForSelector('.versus', { hidden: true });
-  await page.waitForSelector('.native-turn-button');
-  await page.waitForSelector('.modroll', { hidden: true });
-  // Reach a state by keyboard and ensure its contextual panel traps/restores focus.
-  const state = '.rsm-geography[aria-label^="California,"]';
-  await page.$eval(state, (el) => el.focus()); await page.keyboard.press('Enter');
-  await page.waitForSelector('.state-card--pinned');
-  if (!await page.$eval('.state-card--pinned', (el) => el.contains(document.activeElement))) throw new Error('State panel did not receive focus');
-  await shot('state-panel-compact');
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('.state-card--pinned', { hidden: true });
-  if (!await page.$eval(state, (el) => el === document.activeElement)) throw new Error('State panel did not restore map focus');
-  await page.evaluate(() => { window.__presentationFixture = (async () => {
-    const { useGameStore } = await import('/src/game/store.ts');
+/** Every size the game promises to support. */
+const SIZES = [[568, 320], [667, 375], [812, 375], [844, 390], [852, 393], [932, 430], [1194, 834], [1440, 900]];
+const open = async (width, height, prefs = {}) => {
+  const page = await (await browser.createBrowserContext()).newPage();
+  page.errors = [];
+  page.on('pageerror', (error) => page.errors.push(String(error)));
+  await page.evaluateOnNewDocument((p) => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, guidedOnboardingDone: true, ...p })), prefs);
+  await page.setViewport({ width, height });
+  await page.goto(url, { waitUntil: 'networkidle2' });
+  return page;
+};
+const shot = async (page, name) => { await pause(350); if (screenshots) await page.screenshot({ path: join(output, `${name}.png`) }); };
+const need = (ok, message) => { if (!ok) throw new Error(message); };
+/** Nothing scrolls the document, nothing interactive hangs off the screen, and no visible control is too small to tap. */
+const fits = async (page, label) => {
+  const bad = await page.evaluate(() => {
+    const out = [];
+    const el = document.scrollingElement;
+    if (el.scrollWidth - el.clientWidth > 1 || el.scrollHeight - el.clientHeight > 1) out.push(`document overflow ${el.scrollWidth - el.clientWidth},${el.scrollHeight - el.clientHeight}`);
+    const scrolls = (n) => { for (let p = n.parentElement; p; p = p.parentElement) if (/(auto|scroll)/.test(getComputedStyle(p).overflow + getComputedStyle(p).overflowX + getComputedStyle(p).overflowY)) return p; return null; };
+    for (const b of document.querySelectorAll('button, input, a[href]')) {
+      const r = b.getBoundingClientRect(), s = getComputedStyle(b);
+      if (!r.width || !r.height || s.visibility === 'hidden' || s.opacity === '0' || b.closest('[aria-hidden="true"], .screen-layer--exit')) continue;
+      const name = `${b.className || b.tagName} "${(b.textContent || b.ariaLabel || '').trim().slice(0, 24)}"`;
+      if (!scrolls(b) && (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1)) out.push(`off screen: ${name}`);
+      if (b.type !== 'range' && b.tagName !== 'A' && (r.width < 30 || r.height < 30)) out.push(`too small ${Math.round(r.width)}x${Math.round(r.height)}: ${name}`);
+    }
+    return out;
+  });
+  need(!bad.length, `${label}: ${bad.slice(0, 6).join('; ')}`);
+};
+const tap = (page, id) => page.evaluate((state) => document.querySelector(`[data-state="${state}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), id);
+/** Start a match straight in the store (fixture only). */
+const fixture = async (page, count, bots) => {
+  await page.evaluate(async ({ count, bots }) => {
+    // After a hot reload the app's store lives at a versioned URL; use the same one.
+    const loaded = performance.getEntriesByType('resource').map((e) => e.name).filter((n) => n.includes('/src/game/store.ts')).pop();
+    const { useGameStore } = await import(loaded ?? '/src/game/store.ts');
     const { CANDIDATES } = await import('/src/game/candidates.ts');
-    useGameStore.getState().startGame(CANDIDATES.slice(0, 4), null, undefined, { modifierIds: [] });
+    window.__store = useGameStore;
+    const picks = CANDIDATES.slice(0, count);
+    useGameStore.getState().startGame(picks, null, bots ? Object.fromEntries(picks.slice(1).map((c) => [c.id, 'easy'])) : undefined, { modifierIds: [] });
     useGameStore.getState().clearVersus();
-  })(); });
-  await page.evaluate(() => window.__presentationFixture);
-  await page.waitForSelector('.native-turn-button', { visible: true });
-  for (const [name, width, height, native] of [['compact',568,320,false],['phone',852,393,true],['tablet',1024,768,true],['desktop',1440,900,false],['narrow',480,800,false]]) {
-    await page.setViewport({ width, height });
-    await page.evaluate((native) => document.documentElement.classList.toggle('native',native),native);
-    await fits(name);
-    const controlsFit = await page.$$eval('.native-turn-button, .native-active-tray__cash, .native-corner', (els) => els.length >= 4 && els.every(el => {
-      const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth+1 && r.top>=0 && r.bottom<=innerHeight+1;
-    }));
-    if (!controlsFit) throw new Error(`${name}: a primary control is outside viewport`);
-    await shot(`board-${name}`);
-  }
-  await page.setViewport({width:852,height:393});
-  await page.evaluate(() => document.documentElement.classList.add('reduce-motion','cb-safe'));
-  await page.click('.native-turn-button');
-  await page.waitForSelector('.confirm-dialog');
-  await page.click('.confirm-dialog .btn-cta');
-  await page.waitForSelector('.handoff', { timeout:3000 });
-  await shot('local-handoff');
-  // Presentation-only final result fixture; no signed-in account or remote writes.
-  await page.evaluate(() => { window.__presentationFixture = (async () => {
-    const { useGameStore } = await import('/src/game/store.ts');
-    const { ALL_STATES } = await import('/src/game/statesData.ts');
-    const { tallyElectoralVotes } = await import('/src/game/engine.ts');
-    const state=useGameStore.getState();
-    const securedBy=Object.fromEntries(ALL_STATES.map(s=>[s.id,state.players[0].id]));
-    const electionResult=tallyElectoralVotes({...state,securedBy});
-    useGameStore.setState({securedBy,electionResult,phase:'GAME_OVER',viewingGame:true});
-  })(); });
-  await page.evaluate(() => window.__presentationFixture);
-  await page.waitForSelector('.victory-podium'); await fits('victory'); await shot('victory-phone');
-  await page.setViewport({width:568,height:320}); await fits('victory compact'); await shot('victory-compact');
-  await page.setViewport({width:1440,height:900});await shot('victory-desktop');
-  if(errors.length) throw new Error(errors.join('\n'));
-  console.log(`Presentation checks passed.${screenshots ? ` Screenshots: ${output}` : ' Use --screenshots to capture images.'}`);
+  }, { count, bots });
+  await page.waitForSelector('.commit', { visible: true });
+  await pause(900);
+};
+
+const checks = {
+  /** Front door, sign-in focus handling, Home and Setup at every size. */
+  async shell() {
+    const page = await open(1440, 900);
+    await page.waitForSelector('.landing__guest', { visible: true });
+    await fits(page, 'front'); await shot(page, 'front-desktop');
+    await page.click('.landing__guest');
+    await page.waitForSelector('.hm-main', { visible: true });
+    for (const [w, h] of SIZES) { await page.setViewport({ width: w, height: h }); await pause(350); await fits(page, `home ${w}x${h}`); await shot(page, `home-${w}`); }
+    await page.focus('.hm-id'); await page.keyboard.press('Enter');
+    await page.waitForSelector('[role="dialog"]', { visible: true });
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('[role="dialog"]'));
+    need(await page.$eval('.hm-id', (el) => el === document.activeElement), 'Sign-in dialog did not restore focus');
+    await page.locator('button::-p-text(New campaign)').click();
+    await page.waitForSelector('.su-match', { visible: true });
+    for (const [w, h] of SIZES) { await page.setViewport({ width: w, height: h }); await pause(350); await fits(page, `setup ${w}x${h}`); await shot(page, `setup-${w}`); }
+    return page;
+  },
+  /** Every primary control stays on screen with four campaigns, on web and native. */
+  async board() {
+    const page = await open(844, 390);
+    await page.click('.landing__guest'); await page.waitForSelector('.hm-main');
+    await fixture(page, 4, false);
+    for (const native of [false, true]) {
+      await page.evaluate((on) => document.documentElement.classList.toggle('native', on), native);
+      for (const [w, h] of SIZES) {
+        await page.setViewport({ width: w, height: h }); await pause(400);
+        const label = `board ${w}x${h}${native ? ' native' : ''}`;
+        await fits(page, label);
+        const seen = await page.evaluate(() => ['.rb', '.rb-menu', '.rl', '.commit', '.tabs', '.mv-shadow'].filter((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return !r || !r.width || r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1; }));
+        need(!seen.length, `${label}: missing or outside the screen: ${seen}`);
+        const share = await page.evaluate(() => { const r = document.querySelector('.mv-shadow').getBoundingClientRect(); return r.width * r.height / innerWidth / innerHeight; });
+        need(share >= (w === 844 ? 0.45 : 0.33), `${label}: map fills only ${Math.round(share * 100)}%`);
+        await shot(page, `board-${w}`);
+      }
+    }
+    return page;
+  },
+  /** Keyboard play, colour-blind and reduced motion, commit confirmation, private handoff. */
+  async play() {
+    const page = await open(568, 320);
+    await page.click('.landing__guest'); await page.waitForSelector('.hm-main');
+    await fixture(page, 2, false);
+    await page.$eval('[data-state="CA"]', (el) => el.focus()); await page.keyboard.press('Enter');
+    await page.waitForSelector('.act--one', { visible: true });
+    need((await page.$eval('.rl', (el) => el.textContent)).includes('California'), 'Keyboard did not open California');
+    await fits(page, 'state panel'); await shot(page, 'state-panel-compact');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('.act--one', { hidden: true });
+    need(await page.$eval('[data-state="CA"]', (el) => el === document.activeElement), 'State panel did not restore map focus');
+    await page.setViewport({ width: 852, height: 393 });
+    await page.evaluate(() => document.documentElement.classList.add('reduce-motion', 'cb-safe'));
+    await page.click('.commit'); await page.waitForSelector('.commit.is-asking', { visible: true });
+    await page.click('.commit.is-asking');
+    await page.waitForSelector('.handoff', { timeout: 3000 });
+    need(!(await page.$('.plan-row')), 'The next player can see a plan behind the handoff');
+    await fits(page, 'handoff'); await shot(page, 'local-handoff');
+    return page;
+  },
+  /** The finished match at phone, compact and desktop sizes. */
+  async results() {
+    const page = await open(844, 390);
+    await page.click('.landing__guest'); await page.waitForSelector('.hm-main');
+    await fixture(page, 2, true);
+    // Presentation-only final result; no signed-in account or remote writes.
+    await page.evaluate(async () => {
+      const { ALL_STATES } = await import('/src/game/statesData.ts');
+      const { fullCount } = await import('/src/game/engine.ts');
+      const state = window.__store.getState();
+      const securedBy = Object.fromEntries(ALL_STATES.map((s, i) => [s.id, state.players[i % 3 ? 0 : 1].id]));
+      const rungs = Object.fromEntries(ALL_STATES.map((s) => [s.id, { [securedBy[s.id]]: 12 }]));
+      window.__store.setState({ securedBy, rungs, electionResult: fullCount({ ...state, securedBy, rungs }), phase: 'GAME_OVER', viewingGame: true });
+    });
+    await page.waitForSelector('.res', { visible: true });
+    for (const [w, h] of SIZES) { await page.setViewport({ width: w, height: h }); await pause(350); await fits(page, `results ${w}x${h}`); await shot(page, `results-${w}`); }
+    return page;
+  },
+  /** Upright phones are asked to rotate and nothing shows through. */
+  async portrait() {
+    const page = await open(844, 390);
+    await page.emulate({ viewport: { width: 390, height: 844, isMobile: true, hasTouch: true }, userAgent: await browser.userAgent() });
+    await pause(300); await shot(page, 'portrait');
+    need(await page.evaluate(() => { const el = document.elementFromPoint(195, 422); return !!el?.closest('.orient-gate, [class*="orient"]'); }), 'Portrait gate does not cover the game');
+    return page;
+  },
+};
+let failed = 0;
+try {
+  await Promise.all(Object.entries(checks).map(async ([name, run]) => {
+    try { const page = await run(); if (page.errors.length) throw new Error(page.errors.join('\n')); console.log(`PASS  ${name}`); }
+    catch (error) { failed++; console.error(`FAIL  ${name}: ${error.message}`); }
+  }));
 } finally { await browser.close(); }
+if (failed) process.exit(1);
+console.log(`Presentation checks passed.${screenshots ? ` Screenshots: ${output}` : ' Use --screenshots to capture images.'}`);

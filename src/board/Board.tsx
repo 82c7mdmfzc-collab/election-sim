@@ -8,10 +8,13 @@ import { haptic } from '../utils/haptics';
 import { notifyInfo } from '../utils/toast';
 import type { PendingPurchase } from '../game/types';
 import { MapView } from './MapView';
-import { RecapRail, useRecap } from './Recap';
-import { GuideCard, useGuide } from './Guide';
+import { RecapRail } from './Recap';
+import { useRecap } from './useRecap';
+import { GuideCard } from './Guide';
+import { useGuide } from './useGuide';
 import { RaceBar } from './RaceBar';
-import { Rail, reasonText, type MenuActions, type RailView } from './Rail';
+import { reasonText } from './reasons';
+import { Rail, type MenuActions, type RailView } from './Rail';
 import { useCanPlan, useHeadlines, usePlan, useTiles, useViewer } from './useBoard';
 
 const HOME: RailView = { kind: 'plan' };
@@ -60,10 +63,15 @@ function PlanBoard({ timer, menu }: { timer: TurnTimerState; menu: MenuActions }
   const tiles = useMemo(() => (point ? { ...board, [point]: { ...board[point], news: true } } : board), [board, point]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setView(HOME); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setView(HOME);
+      // Keyboard players carry on from the state they were looking at.
+      if (view.kind === 'state') document.querySelector<SVGGElement>(`.mv-s[data-state="${view.id}"]`)?.focus();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [view]);
 
   function tap(id: string | null) {
     if (view.kind === 'ability' && id) {

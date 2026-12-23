@@ -12,7 +12,8 @@ import { MapView, type Tiles } from '../board/MapView';
 import { useViewer } from '../board/useBoard';
 import { Portrait } from '../components/Portrait';
 import { RewardReveal } from '../components/RewardReveal';
-import { LEVEL, Medals, posterOf } from '../ui/Art';
+import { Medals } from '../ui/Art';
+import { LEVEL, posterOf } from '../ui/posters';
 import { recordCampaign } from '../utils/career';
 import { CHALLENGES } from '../game/challenges';
 import { useProfile } from '../hooks/useProfile';
@@ -92,7 +93,7 @@ export function Results() {
   const ranked = [...store.players].sort((a, b) => (result?.evByPlayer[b.id] ?? 0) - (result?.evByPlayer[a.id] ?? 0));
 
   // Replay: every lead change of the campaign, half a second a round.
-  const history = store.history ?? [];
+  const history = useMemo(() => store.history ?? [], [store.history]);
   const [round, setRound] = useState<number | null>(null);
   useEffect(() => {
     if (round == null) return;

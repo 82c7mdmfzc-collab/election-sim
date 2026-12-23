@@ -4,7 +4,7 @@ import { MASTERY_SCALE_V2, candidateAtLevel } from '../candidateMastery';
 import { CANDIDATES, CANDIDATE_MAP, type CandidateDef } from '../candidates';
 import type { Ruleset } from '../rules';
 import { DEV, HELD_OUT, wanderer } from './players';
-import { planBotTurnV2, toBotView } from '../botV2';
+import { SKILL, planBotTurnV2, toBotView, type Skill } from '../botV2';
 import type { BotDifficulty } from '../types';
 import { playMatch, type LabOptions, type LabResult, type LabStrategy } from './lab';
 
@@ -16,6 +16,19 @@ const mute: LabStrategy = (state, id, rng) => planBotTurnV2(toBotView(state), id
 const bot = (d: BotDifficulty): LabStrategy => (state, id, rng) => planBotTurnV2(toBotView(state), id, d, rng);
 export const BOTS: Record<string, LabStrategy> = { easy: bot('easy'), medium: bot('medium'), hard: bot('hard'), impossible: bot('impossible') };
 const ALL: Record<string, LabStrategy> = { ...DEV, ...HELD_OUT, ...BOTS, wanderer, mute };
+/** Difficulty candidates, tried against their neighbours in both modes before one is adopted. */
+const TRY: Record<string, Skill> = {
+  easyA: { ...SKILL.easy, moves: 14 },
+  easyB: { ...SKILL.easy, moves: 17 },
+  easyC: { ...SKILL.easy, moves: 20 },
+  easyD: { ...SKILL.easy, moves: 24 },
+  medA: { ...SKILL.medium, dodge: 0.55, threat: 0.75, coalition: 0.8 },
+  medB: { ...SKILL.medium, dodge: 0.7 },
+  impA: { ...SKILL.impossible, drafts: 4 },
+  impB: { ...SKILL.impossible, drafts: 6, noise: 0.8 },
+  impC: { ...SKILL.impossible, drafts: 3, noise: 0.9, spend: 0.95 },
+};
+for (const [k, v] of Object.entries(TRY)) ALL[k] = (state, id, rng) => planBotTurnV2(toBotView(state), id, v, rng);
 const FREE = CANDIDATES.filter((c) => c.unlockCost === 0);
 
 const tuned = (c: CandidateDef, job: Job): CandidateDef => {
@@ -113,6 +126,7 @@ export function plan(name: string, games: number): Job[] {
     case 'economy': return Object.entries(ECONOMY).flatMap(([variant, rules]) => [['easy', 'medium'], ['medium', 'hard'], ['medium', 'denier'], ['medium', 'breadth'], ['hard', 'engine'], ['hard', 'surge'], ['hard', 'hard']].map((seats) => ({ variant, seats, from: 0, games, seedBase: 2.5e7, opts: { version: 2 as const, rules }, group: 'dev' as const })));
     case 'bots': return ladder(['wanderer', 'easy', 'medium', 'hard', 'impossible'], games);
     case 'botsquick': return ladder(['easy', 'medium', 'hard', 'impossible'], games, 'quick');
+    case 'tiers': return (['standard', 'quick'] as const).flatMap((mode) => [['wanderer', 'easyA'], ['wanderer', 'easyB'], ['wanderer', 'easyC'], ['wanderer', 'easyD'], ['easyA', 'medium'], ['easyB', 'medium'], ['easyC', 'medium'], ['easyD', 'medium'], ['medium', 'hard'], ['hard', 'impA']].map((seats) => ({ variant: `${mode} ${seats.join(' v ')}`, seats, from: 0, games, seedBase: 2.1e7, opts: { version: 2 as const, mode }, group: 'dev' as const })));
     case 'botsvs': return ['medium', 'hard', 'impossible'].flatMap((b) => [...dev, ...Object.keys(HELD_OUT)].map((n) => ({ variant: `${b}`, seats: [b, n], from: 0, games, seedBase: 3e7, opts: { version: 2 as const }, group: 'mixed' as const })));
     case 'mirror': return (['standard', 'quick'] as const).flatMap((mode) => [2, 3, 4].flatMap((n) => ['medium', 'hard'].map((b) => ({ variant: `${mode} ${b} x${n}`, seats: Array.from({ length: n }, () => b), from: 0, games: games * n, seedBase: 4e7, opts: { version: 2 as const, mode }, group: 'dev' as const }))));
     case 'cast': return cast(games, 6e7, 'hard');

@@ -1,5 +1,5 @@
 /** One standing challenge per candidate (pure). Each asks you to play to who they are. */
-import { STATE_GROUPS, NATIONAL_GROUPS } from './config';
+import { STATE_GROUPS } from './config';
 import { STATE_MAP } from './statesData';
 import type { ElectoralResult, GameState, PlayerId } from './types';
 
@@ -23,4 +23,3 @@ export const CHALLENGES: Record<string, Challenge> = {
   farage: { title: 'Outsider', text: 'Win without California or New York.', met: (_, r, me) => won(r, me) && r.stateLeaders.CA !== me && r.stateLeaders.NY !== me },
   jfk: { title: 'To the moon', text: 'Win with 150 votes secured.', met: (s, r, me) => won(r, me) && secured(s, me).reduce((a, id) => a + (STATE_MAP[id]?.electoralVotes ?? 0), 0) >= 150 },
 };
-export const networkCount = NATIONAL_GROUPS.length;

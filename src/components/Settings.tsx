@@ -6,11 +6,10 @@
  * the live html classes / palette via applyAppearancePrefs so changes show instantly.
  */
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useProfile, selectFunds, selectIsSignedIn } from '../hooks/useProfile';
 import { CloseIcon } from './icons';
 import { useAndroidBack } from '../hooks/useAndroidBack';
-import { useDismissable } from '../hooks/useDismissable';
 import { AudioManager } from '../utils/audioManager';
 import { isNativeRuntime } from '../utils/platform';
 import { applyAppearancePrefs } from '../utils/appearance';
@@ -67,22 +66,10 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
   const [privacyStatus, setPrivacyStatus] = useState<string | null>(null);
   const [openingPrivacy, setOpeningPrivacy] = useState(false);
   const [help, setHelp] = useState(false);
-  const { closing, requestClose } = useDismissable(onClose);
-
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      AudioManager.play('quit');
-      requestClose();
-    }
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [requestClose]);
 
   function close() {
     AudioManager.play('quit');
-    requestClose();
+    onClose();
   }
 
   // Android hardware back closes the panel, same as the ✕ button.
@@ -99,7 +86,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
 
   function handleSignIn() {
     AudioManager.play('click');
-    requestClose(() => { onClose(); onOpenAccount?.(); });
+    onClose(); onOpenAccount?.();
   }
 
   function toggleHaptics(next: boolean) {
@@ -134,8 +121,7 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
   }
 
   return (
-    <div className={`help-overlay${closing ? ' help-overlay--closing' : ''}`} role="dialog" aria-modal="true" onClick={close}>
-      <div className="help-overlay__panel settings-panel" onClick={(e) => e.stopPropagation()}>
+    <Modal label="Settings" onClose={close} panelClassName="help-overlay__panel settings-panel">
         <div className="howto__head">
           <h2 className="howto__title">Settings</h2>
           <button type="button" className="howto__close" onClick={close} aria-label="Close"><CloseIcon size={18} /></button>
@@ -234,8 +220,8 @@ export function Settings({ onClose, onOpenAccount }: SettingsProps) {
           </div>
         )}
         </div></div>
-      </div>
+      
       {help && <Modal label="How to play" onClose={() => setHelp(false)} panelClassName="help-overlay__panel"><HowToPlayPanel onClose={() => setHelp(false)} /></Modal>}
-    </div>
+    </Modal>
   );
 }

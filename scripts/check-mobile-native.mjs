@@ -9,10 +9,9 @@ import puppeteer from 'puppeteer';
 // the build if a guarded emoji reappears in a .tsx source. Scoped to genuinely
 // pictographic ranges (🔒 🎲 🗳️ 🔥 🏆 🥇 …) plus the two lightning/block symbols
 // — NOT typographic marks like ✓ ✕ → ‹ which are legitimate in labels.
-// Allowlist: the share-card PNG (baked-in emoji is fine), its test, and the
-// web-only HeaderHud (hidden on native; the app-first surface is NativeGameHud).
+// Allowlist: the share-card PNG (baked-in emoji is fine) and its test.
 const GUARDED_EMOJI = /[\u{1F300}-\u{1FAFF}\u{1F000}-\u{1F2FF}⚡⬛🔥]/u;
-const EMOJI_ALLOWLIST = new Set(['ShareCard.tsx', 'ShareCard.test.tsx', 'HeaderHud.tsx']);
+const EMOJI_ALLOWLIST = new Set(['ShareCard.tsx', 'ShareCard.test.tsx']);
 
 function scanForEmoji(dir) {
   const hits = [];
@@ -46,6 +45,8 @@ const VIEWPORTS = [
   { width: 640, height: 360, name: 'compact Android landscape' },
   { width: 667, height: 375, name: 'small iPhone landscape' },
   { width: 852, height: 393, name: 'notched iPhone landscape' },
+  { width: 812, height: 375, name: 'medium iPhone landscape' },
+  { width: 844, height: 390, name: 'standard iPhone landscape' },
   { width: 932, height: 430, name: 'large iPhone landscape' },
   { width: 1024, height: 768, name: 'iPad landscape' },
   { width: 1138, height: 712, name: 'foldable landscape' },
@@ -119,154 +120,157 @@ async function clickByText(page, selector, text) {
   if (!clicked) throw new Error(`Could not click ${selector} containing "${text}"`);
 }
 
+/** Named controls must be on screen and big enough for a thumb. */
+async function assertControls(page, label, selectors, min = 44) {
+  const bad = await page.evaluate((list, minArg) => list.flatMap((sel) => {
+    const el = document.querySelector(sel);
+    const r = el?.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return [`${sel} missing`];
+    if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) return [`${sel} off screen`];
+    return Math.min(r.width, r.height) < minArg - 0.5 ? [`${sel} only ${Math.round(r.width)}x${Math.round(r.height)}`] : [];
+  }), selectors, min);
+  if (bad.length) throw new Error(`${label}: ${bad.join('; ')}`);
+}
+
+/** The open rail view must be a full-height side panel, never a cover over the map. */
+async function assertSidePanel(page, label) {
+  await wait(350); // let the slide-in finish
+  const m = await page.evaluate(() => {
+    const r = document.querySelector('.rl').getBoundingClientRect();
+    const map = document.querySelector('.bd-map').getBoundingClientRect();
+    return { w: r.width / innerWidth, h: r.height / innerHeight, overlap: Math.max(0, map.right - r.left) };
+  });
+  if (m.h < 0.75 || m.w > 0.5 || m.overlap > 1) throw new Error(`${label}: not a side panel ${JSON.stringify(m)}`);
+}
+
 async function assertNativeGameBoard(page, label) {
-  await page.waitForSelector('.shell', { timeout: 5_000 });
+  await page.waitForSelector('.commit', { visible: true, timeout: 5_000 });
+  await wait(700);
   await assertNoDocumentScroll(page, `${label}: game board`);
+  await assertControls(page, label, ['.rb-menu', '.commit', '.till', '.tabs button']);
 
-  const metrics = await page.evaluate(() => {
-    const viewport = {
-      width: document.documentElement.clientWidth,
-      height: document.documentElement.clientHeight,
-    };
-    const map = document.querySelector('.election-map-container')?.getBoundingClientRect();
-    const top = document.querySelector('.shell__top')?.getBoundingClientRect();
-    const footer = document.querySelector('.phase-footer')?.getBoundingClientRect();
-    const stateBar = document.querySelector('.shell > .shell__top .sg-bar')?.getBoundingClientRect();
-    const hud = document.querySelector('.native-game-hud')?.getBoundingClientRect();
+  const hasDebate = await page.evaluate(() => /\bCandidate Debate\b/i.test(document.body.innerText));
+  if (hasDebate) throw new Error(`${label}: retired Debate feature is showing`);
+
+  // The country itself, not its container, has to fill the screen.
+  const board = await page.evaluate(() => {
+    const m = document.querySelector('.mv-shadow').getBoundingClientRect();
     return {
-      viewport,
-      map: map ? { width: map.width, height: map.height, left: map.left, top: map.top } : null,
-      topVisible: !!top && top.width > 0 && top.height > 0,
-      footerVisible: !!footer && footer.width > 0 && footer.height > 0,
-      stateBarVisible: !!stateBar && stateBar.width > 0 && stateBar.height > 0,
-      hudVisible: !!hud && hud.width > 0 && hud.height > 0,
+      share: (m.width * m.height) / (innerWidth * innerHeight),
+      inside: m.left >= -1 && m.top >= -1 && m.right <= innerWidth + 1 && m.bottom <= innerHeight + 1,
+      states: document.querySelectorAll('.mv-s[data-state]').length,
+      // Pixels, not map units: labels must stay readable at every size.
+      label: Math.min(...[...document.querySelectorAll('.mv-l text')].map((t) => parseFloat(t.getAttribute('font-size')) * t.getScreenCTM().a)),
     };
   });
+  if (board.states !== 51) throw new Error(`${label}: expected 51 places on the map, found ${board.states}`);
+  if (!board.inside || board.share < 0.33) throw new Error(`${label}: map too small or cut off ${JSON.stringify(board)}`);
+  if (board.label < 10.4) throw new Error(`${label}: smallest map label is ${board.label.toFixed(1)}px`);
 
-  const hasDebate = await page.evaluate(() => /\bDebate\b/i.test(document.body.innerText));
-  if (hasDebate) throw new Error(`${label}: native gameplay still shows Debate`);
-
-  if (!metrics.map) throw new Error(`${label}: map container not found`);
-  if (Math.abs(metrics.map.width - metrics.viewport.width) > 1 || Math.abs(metrics.map.height - metrics.viewport.height) > 1) {
-    throw new Error(`${label}: map does not fill viewport ${JSON.stringify(metrics)}`);
-  }
-  if (!metrics.hudVisible) throw new Error(`${label}: native game HUD is not visible`);
-  if (metrics.topVisible || metrics.footerVisible || metrics.stateBarVisible) {
-    throw new Error(`${label}: legacy game chrome is visible ${JSON.stringify(metrics)}`);
-  }
-
-  const visibleWalletStrip = await page.$$eval('.native-group-wallet', (els) =>
-    els.filter((el) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    }).length,
-  );
-  if (visibleWalletStrip > 0) {
-    throw new Error(`${label}: native gameplay should use wallet sheet, found visible wallet strip`);
-  }
-
-  await page.$eval('.native-active-tray__cash', (el) => {
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+  // Money: tapping it opens reserves by coalition.
+  await page.click('.till');
+  await page.waitForSelector('.grp:not(.grp--net)', { visible: true, timeout: 2_000 });
+  await assertSidePanel(page, `${label}: coalitions`);
+  await assertNoDocumentScroll(page, `${label}: coalitions`);
+  const groups = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.grp')];
+    return {
+      rows: rows.length,
+      icons: rows.filter((r) => { const i = r.querySelector('img'); return i && i.getBoundingClientRect().width > 0; }).length,
+      paid: rows.filter((r) => /\$\d/.test(r.querySelector('.grp-pay')?.textContent ?? '')).length,
+      standing: rows.filter((r) => /\d+ of \d+ votes|holds? it/i.test(r.querySelector('.grp-sub')?.textContent ?? '')).length,
+      bars: rows.map((r) => r.querySelectorAll('.bars > i').length),
+    };
   });
-  await page.waitForSelector('.native-game-sheet__body--wallet .wallet-drawer', { timeout: 2_000 });
-  const walletCells = await page.$$eval('.native-game-sheet__body--wallet .wallet-cell', (els) => els.length);
-  if (walletCells < 8) throw new Error(`${label}: expected wallet sheet cells, found ${walletCells}`);
-  await assertNoDocumentScroll(page, `${label}: wallet sheet`);
-  await page.$eval('.native-game-sheet-backdrop', (el) => {
-    el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-  });
-  await page.waitForSelector('.native-game-sheet__body--wallet', { hidden: true, timeout: 2_000 });
+  const players = await page.$$eval('.rb-seat', (els) => els.length);
+  if (groups.rows < 8 || groups.icons !== groups.rows || groups.paid !== groups.rows || groups.standing !== groups.rows) {
+    throw new Error(`${label}: coalition rows incomplete ${JSON.stringify(groups)}`);
+  }
+  if (players < 2 || groups.bars.some((n) => n !== players)) {
+    throw new Error(`${label}: coalitions missing per-player bars for ${players} players ${JSON.stringify(groups)}`);
+  }
+  // Choosing one lights its states and dims the rest.
+  await page.click('.grp');
+  await page.waitForFunction(() => { const n = document.querySelectorAll('.mv-s.is-dim').length; return n > 20 && n < 51; }, { timeout: 2_000 });
+  await assertControls(page, `${label}: coalitions`, ['.rl-x']);
+  await page.click('.rl-x');
+  await page.waitForSelector('.tabs', { visible: true, timeout: 2_000 });
 
-  await page.click('.map-zoom-btn[aria-label="Zoom in"]');
-  await wait(150);
-  await assertNoDocumentScroll(page, `${label}: zoom in`);
-  await page.click('.map-zoom-btn[aria-label="Reset view"]');
-  await wait(150);
-  await assertNoDocumentScroll(page, `${label}: zoom reset`);
+  // Two networks and a state, then clear the lot.
+  await clickByText(page, '.tabs button', 'Networks');
+  await page.waitForSelector('.grp--net', { visible: true, timeout: 2_000 });
+  await assertSidePanel(page, `${label}: networks`);
+  await assertNoDocumentScroll(page, `${label}: networks`);
+  await page.click('.grp--net .mini--add');
+  await page.waitForSelector('.grp--net .mini[aria-label^="Undo"]', { visible: true, timeout: 2_000 });
+  await page.click('.rl-x');
+  await page.evaluate(() => document.querySelector('.mv-s[data-state="OH"]').dispatchEvent(new MouseEvent('click', { bubbles: true })));
+  await page.waitForSelector('.act--one', { visible: true, timeout: 2_000 });
+  await assertSidePanel(page, `${label}: state`);
+  await assertControls(page, `${label}: state`, ['.act--one', '.rl-x']);
+  await page.click('.act--one');
+  await page.click('.rl-x');
+  await page.waitForFunction(() => document.querySelectorAll('.plan-row').length === 2, { timeout: 2_000 });
+  await page.$eval('.plan-clear', (el) => el.scrollIntoView({ block: 'nearest' }));
+  await assertControls(page, `${label}: plan`, ['.plan-clear']);
+  await page.click('.plan-clear');
+  await page.waitForSelector('.plan-clear.is-asking', { timeout: 2_000 });
+  if ((await page.$$('.plan-row')).length !== 2) throw new Error(`${label}: Clear plan did not ask first`);
+  await page.click('.plan-clear.is-asking');
+  await page.waitForFunction(() => !document.querySelector('.plan-row'), { timeout: 2_000 });
 
-  await clickByText(page, '.native-round-action', 'Coalitions');
-  await page.waitForSelector('.native-game-sheet--state', { timeout: 2_000 });
-  const stateProgress = await page.evaluate(() => ({
-    rows: document.querySelectorAll('.native-sg-row').length,
-    tracks: document.querySelectorAll('.native-sg-row__track').length,
-    icons: [...document.querySelectorAll('.native-sg-row__icon,.native-sg-row__icon-fallback')]
-      .filter((el) => {
-        const r = el.getBoundingClientRect();
-        const hidden = el.hasAttribute('hidden') || getComputedStyle(el).display === 'none';
-        return !hidden && r.width > 0 && r.height > 0;
-      }).length,
-    playerBars: document.querySelectorAll('.native-sg-row__player-bar').length,
-    memberRows: document.querySelectorAll('.sg-member,.sg-members').length,
-    text: document.querySelector('.native-game-sheet--state')?.textContent ?? '',
-  }));
-  if (stateProgress.rows < 8 || stateProgress.tracks !== stateProgress.rows) {
-    throw new Error(`${label}: state group progress rows missing ${JSON.stringify(stateProgress)}`);
-  }
-  if (stateProgress.icons !== stateProgress.rows) {
-    throw new Error(`${label}: state group icons missing ${JSON.stringify(stateProgress)}`);
-  }
-  if (stateProgress.playerBars < stateProgress.rows * 2 || stateProgress.playerBars % stateProgress.rows !== 0) {
-    throw new Error(`${label}: state group per-player bars missing ${JSON.stringify(stateProgress)}`);
-  }
-  if (stateProgress.memberRows > 0 || /states\s+·|total EV|Lead a state/i.test(stateProgress.text)) {
-    throw new Error(`${label}: state drawer still contains verbose state detail ${JSON.stringify(stateProgress)}`);
-  }
-  const stateDrawer = await page.evaluate(() => {
-    const r = document.querySelector('.native-game-sheet--state')?.getBoundingClientRect();
-    const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
-    return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height, viewport } : null;
-  });
-  if (!stateDrawer || stateDrawer.height < stateDrawer.viewport.height * 0.75 || stateDrawer.width > stateDrawer.viewport.width * 0.5) {
-    throw new Error(`${label}: state groups did not open as a side drawer ${JSON.stringify(stateDrawer)}`);
-  }
-  await assertNoDocumentScroll(page, `${label}: state groups sheet`);
-  await page.click('.native-game-sheet__close');
-  await page.waitForSelector('.native-game-sheet--state', { hidden: true, timeout: 2_000 });
-
-  await clickByText(page, '.native-round-action', 'National');
-  await page.waitForSelector('.native-game-sheet--national', { timeout: 2_000 });
-  const nationalDrawer = await page.evaluate(() => {
-    const r = document.querySelector('.native-game-sheet--national')?.getBoundingClientRect();
-    const viewport = { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
-    return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height, viewport } : null;
-  });
-  if (!nationalDrawer || nationalDrawer.height < nationalDrawer.viewport.height * 0.75 || nationalDrawer.width > nationalDrawer.viewport.width * 0.5) {
-    throw new Error(`${label}: national groups did not open as a side drawer ${JSON.stringify(nationalDrawer)}`);
-  }
-  await assertNoDocumentScroll(page, `${label}: national groups sheet`);
-  await page.click('.native-game-sheet--national button[aria-label^="Build Campaign Influence"]');
-  await page.click('.native-game-sheet__close');
-  await page.waitForSelector('.native-game-sheet--national', { hidden: true, timeout: 2_000 });
-  await page.waitForSelector('.native-alloc-rail .clear-plan', { visible: true });
-  const clearFits = await page.$eval('.native-alloc-rail .clear-plan', (button) => {
-    const control = button.getBoundingClientRect();
-    const rail = button.parentElement.getBoundingClientRect();
-    return control.height <= rail.height + 1;
-  });
-  if (!clearFits) throw new Error(`${label}: Clear plan is clipped by its allocation rail`);
-  await page.click('.native-alloc-rail .clear-plan');
-  await page.waitForSelector('.confirm-dialog', { visible: true });
-  await page.click('.confirm-dialog .btn-cta');
-  await page.waitForSelector('.confirm-dialog', { hidden: true });
-  if (await page.$('.native-alloc-chip')) throw new Error(`${label}: Clear plan left queued moves`);
-
-  await page.click('.native-corner--left');
-  await page.waitForSelector('.home__hero', { timeout: 3_000 });
-  const resumeLabel = await page.$eval('.home__hero', (el) => el.textContent ?? '');
-  if (!/Resume Campaign/i.test(resumeLabel)) throw new Error(`${label}: Home lost the campaign save`);
+  // Leaving keeps the campaign, and Home offers it back.
+  await page.click('.rb-menu');
+  await page.waitForFunction(() => [...document.querySelectorAll('.menu-btn')].some((b) => /save and leave/i.test(b.textContent)), { timeout: 2_000 });
+  await clickByText(page, '.menu-btn', 'Save and leave');
+  await page.waitForSelector('.hm-main', { visible: true, timeout: 3_000 });
+  const resume = await page.$eval('.hm-main', (el) => el.textContent ?? '');
+  if (!/Resume/i.test(resume)) throw new Error(`${label}: Home lost the campaign save (${resume})`);
+  await wait(300);
   await assertNoDocumentScroll(page, `${label}: saved campaign Home`);
-  await clickByText(page, '.event-card', 'New Game');
-  await page.waitForSelector('.play-mode__modes', { timeout: 3_000 });
-  await clickByText(page, '.menu-btn', 'Solo Campaign');
-  await page.waitForSelector('.setup--bot .shop-card', { timeout: 3_000 });
-  const soloMenu = await page.evaluate(() => ({
-    cards: document.querySelectorAll('.setup--bot .shop-card').length,
-    visibleText: document.querySelector('.setup--bot')?.textContent ?? '',
-  }));
-  if (soloMenu.cards < 2 || !/Solo Campaign|Start Campaign|View stats/i.test(soloMenu.visibleText)) {
-    throw new Error(`${label}: solo candidate menu did not render ${JSON.stringify(soloMenu)}`);
-  }
-  await assertNoDocumentScroll(page, `${label}: solo candidate menu`);
+  await clickByText(page, '.hm-second', 'New campaign');
+  await page.waitForSelector('.su-match .btn--main', { visible: true, timeout: 3_000 });
+  await wait(300);
+  const setup = await page.evaluate(() => ({ faces: document.querySelectorAll('.su-strip button').length, move: document.querySelector('.su-move')?.textContent ?? '', traits: document.querySelectorAll('.su-traits li').length }));
+  if (setup.faces !== 10 || !setup.move || setup.traits < 2) throw new Error(`${label}: candidate select incomplete ${JSON.stringify(setup)}`);
+  await assertControls(page, `${label}: candidate select`, ['.su-match .btn--main']);
+  await assertNoDocumentScroll(page, `${label}: candidate select`);
+  // Starting over a saved campaign must ask before replacing it.
+  await page.click('.su-match .btn--main');
+  await page.waitForSelector('.confirm-dialog', { visible: true, timeout: 2_000 });
+}
+
+/** One size from front door to saved campaign. Every size runs in its own clean browser context. */
+async function checkViewport(browser, viewport) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.setViewport({ ...viewport, isMobile: true, hasTouch: true });
+  await page.goto(URL, { waitUntil: 'networkidle0' });
+  await applyNative(page);
+  await page.reload({ waitUntil: 'networkidle0' });
+  await applyNative(page);
+  await wait(250);
+  await assertNoDocumentScroll(page, `${viewport.name}: landing`);
+  await assertControls(page, `${viewport.name}: landing`, ['.landing__guest']);
+  await page.click('.landing__guest');
+  await page.waitForSelector('.hm-main', { visible: true, timeout: 3_000 });
+  await wait(300);
+  await assertNoDocumentScroll(page, `${viewport.name}: Home`);
+  await assertControls(page, `${viewport.name}: Home`, ['.hm-main', '.hm-gear', '.hm-nav button']);
+  await clickByText(page, '.hm-second', 'New campaign');
+  await page.waitForSelector('.su-match .btn--main', { visible: true, timeout: 3_000 });
+  await wait(300);
+  await page.click('.su-match .btn--main');
+  await page.waitForSelector('.vs', { visible: true, timeout: 3_000 });
+  await assertNoDocumentScroll(page, `${viewport.name}: match intro`);
+  await page.click('.vs');
+  await page.waitForSelector('.vs', { hidden: true, timeout: 3_000 });
+  await assertNativeGameBoard(page, viewport.name);
+  if (errors.length) throw new Error(`${viewport.name}: ${errors.join('; ')}`);
+  await context.close();
+  console.log(`Mobile layout passed: ${viewport.name}`);
 }
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', String(PORT)], {
@@ -275,42 +279,15 @@ const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port',
 
 try {
   await waitForServer(server);
-  const browser = await puppeteer.launch({ headless: true });
+  const browser = await puppeteer.launch({ headless: 'shell' });
   try {
-    for (const viewport of VIEWPORTS) {
-      // Each viewport starts independently; Home now intentionally preserves saves.
-      const context = await browser.createBrowserContext();
-      const page = await context.newPage();
-      await page.setViewport({ ...viewport, isMobile: true, hasTouch: true });
-      await page.goto(URL, { waitUntil: 'networkidle0' });
-      await applyNative(page);
-      await page.reload({ waitUntil: 'networkidle0' });
-      await applyNative(page);
-      await wait(250);
-      await assertNoDocumentScroll(page, `${viewport.name}: landing`);
-
-      const start = await page.$('button.landing__guest');
-      if (start) {
-        await start.click();
-        await page.waitForSelector('.home__hero', { timeout: 3_000 });
-        await page.click('.home__hero');
-        await page.waitForSelector('.play-mode__modes', { timeout: 3_000 });
-        await clickByText(page, '.menu-btn', 'Solo Campaign');
-        await page.waitForSelector('.setup--bot .setup__start', { timeout: 3_000 });
-        await page.click('.setup--bot .setup__start');
-        await wait(600);
-        await applyNative(page);
-        await assertNoDocumentScroll(page, `${viewport.name}: practice intro`);
-        const versus = await page.$('.versus');
-        if (versus) {
-          await versus.click();
-          await wait(250);
-        }
-        await assertNativeGameBoard(page, viewport.name);
-      }
-      await context.close();
-      console.log(`Mobile layout passed: ${viewport.name}`);
-    }
+    // Two at a time: quick, without the animations of one starving the other.
+    const queue = [...VIEWPORTS];
+    const failures = [];
+    await Promise.all([0, 1].map(async () => {
+      for (let v = queue.shift(); v; v = queue.shift()) await checkViewport(browser, v).catch((e) => failures.push(`${v.name}: ${e.message} ${/check-mobile-native.mjs:\d+/g.exec(e.stack ?? '')?.[0] ?? ''}`));
+    }));
+    if (failures.length) throw new Error(failures.join('\n'));
   } finally {
     await browser.close();
   }
