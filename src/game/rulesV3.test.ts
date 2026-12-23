@@ -179,6 +179,19 @@ describe('the election call', () => {
     expect(called / 4000).toBeGreaterThan(0.47); expect(called / 4000).toBeLessThan(0.53);
   });
 
+  it('is certain once secured states alone win it, and not a vote sooner', () => {
+    const s = match(['tooley', 'trump', 'harris']);
+    let votes = 0; const most = [...ALL_STATES].sort((a, b) => b.electoralVotes - a.electoralVotes);
+    for (const st of most) {
+      if (votes + st.electoralVotes >= 270) break;
+      s.securedBy[st.id] = 'trump'; votes += st.electoralVotes;
+    }
+    expect(rollElection(s, () => 0)).toBe(false);
+    const last = most.find((st) => !s.securedBy[st.id] && votes + st.electoralVotes >= 270)!;
+    expect(rollElection({ ...s, securedBy: { ...s.securedBy, [last.id]: 'tooley' } }, () => 0)).toBe(false);
+    expect(rollElection({ ...s, securedBy: { ...s.securedBy, [last.id]: 'trump' } }, () => 1)).toBe(true);
+  });
+
   it('cannot be redrawn by asking again, and Snap Election removes the wait', () => {
     const s = { ...match(['tooley', 'trump']), electionSeed: 12345, turn: 9 }; fill(s, 'trump');
     expect(new Set(Array.from({ length: 20 }, () => rollElection(s, Math.random))).size).toBe(1);

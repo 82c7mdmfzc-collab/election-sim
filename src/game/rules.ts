@@ -230,6 +230,13 @@ export function electionOutlook(state: GameState): ElectionOutlook | null {
   };
 }
 
+/** A campaign whose secured states alone win it (Rules 3): nothing left to play can change the result. */
+export function settledFor(state: Pick<GameState, 'securedBy' | 'modifiers'>): string | null {
+  const line = Math.max(270, state.modifiers?.winThreshold ?? 270); const votes: Record<string, number> = {};
+  for (const s of ALL_STATES) { const p = state.securedBy[s.id]; if (p && (votes[p] = (votes[p] ?? 0) + s.electoralVotes) >= line) return p; }
+  return null;
+}
+
 export function untouchedStates(state: Pick<GameState, 'rungs' | 'securedBy'>): string[] {
   return ALL_STATES.filter((s) => !state.securedBy[s.id] && !Object.values(state.rungs[s.id] ?? {}).some((n) => n > 0)).map((s) => s.id);
 }

@@ -34,4 +34,4 @@ hard x4              n=120 seats 28%/26%/23%/24%
    rounds 13.9 (10-19, p10 12 p90 17) entered r11.9 limit 0% | winner: secured 7.0 none 0%, coalitions 5.4 none 0%, networks 1.6; first coal r5.4 first secure r3.3
    income base/coal/net 54%/28%/18% netPayback 6.8 | losses/game 3.5 with money 2.4 avg $28k
    ecoLeadWins 54% voteLeadWins 47% comeback 44% lastLead 68% margin 91.9 | undecided 35.0 support 5.9 uncalled 54.8 first270 18% tiebreak 1% clinch 1% clashes 76.3 stops 7.9
-15.6s
+39.3s

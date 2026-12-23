@@ -75,7 +75,7 @@ function ElectionPanel({ go, onClose }: { go: Go; onClose: () => void }) {
         <p className="rl-note">{look.live
           ? `At the start of each round there is a ${Math.round(look.chance * 100)}% chance the election is called. Everyone then gets one final round.`
           : `Once any campaign has influence in every state, each new round has a ${Math.round(look.chance * 100)}% chance of being the last.`}</p>
-        <p className="rl-note">Round {look.limit} is the latest it can end.</p>
+        <p className="rl-note">If a campaign secures 270 votes, the next round is the last. Round {look.limit} is the latest it can end.</p>
         {look.untouched.length > 0 && <><h4>Untouched</h4><div className="st-list">{[...look.untouched].sort((a, b) => STATE_MAP[b].electoralVotes - STATE_MAP[a].electoralVotes).map((id) => <button key={id} type="button" onClick={() => go({ kind: 'state', id })}>{STATE_MAP[id].name}<b>{STATE_MAP[id].electoralVotes}</b></button>)}</div></>}
       </div>
     </div>

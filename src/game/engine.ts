@@ -33,7 +33,7 @@ import {
 } from './config';
 import { CANDIDATE_MAP } from './candidates';
 import { ALL_STATES, STATE_MAP } from './statesData';
-import { coalitionIncome, electionDay, holdAt, rulesFor, secureAt, untouchedStates, votesToControl, type Ruleset } from './rules';
+import { coalitionIncome, electionDay, holdAt, rulesFor, secureAt, untouchedStates, settledFor, votesToControl, type Ruleset } from './rules';
 import { ABILITIES, MACHINE_PAYOUTS } from './abilities';
 import { NEIGHBOURS } from './neighbours';
 import { DEBATE_PRIZE, SALE_MULT, headlineOn } from './headlines';
@@ -1161,6 +1161,7 @@ export function rollElection(state: GameState, rng: () => number = Math.random):
   if (rules.callChance != null) {
     // Rules 3 Standard: called at the start of a round, which is then the last one.
     if (state.turn >= (rules.roundLimit ?? Infinity)) return true;
+    if (settledFor(state)) return true; // Already won for good: no rounds that cannot matter
     if (untouchedStates(state).length > 0) return false;
     if (state.modifiers?.electionStartTurn != null) return true; // Snap Election: no waiting
     return (state.electionSeed != null ? electionDraw(state.electionSeed, state.turn) : rng()) < rules.callChance;

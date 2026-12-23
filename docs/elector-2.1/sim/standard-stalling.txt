@@ -1,4 +1,3 @@
-# node scripts/e2/lab3.mjs stall4 24 '{}'
 4 stallers           n=24 seats 38%/21%/21%/21%
    rounds 23.6 (20-24, p10 23 p90 24) entered r21.4 limit 79% | winner: secured 9.8 none 0%, coalitions 6.4 none 8%, networks 0.0; first coal r13.0 first secure r4.7
    income base/coal/net 73%/27%/0% netPayback - | losses/game 8.1 with money 3.9 avg $23k
@@ -29,4 +28,4 @@ rush + 3 hard        n=24 rush wins 4%
    ecoLeadWins 55% voteLeadWins 33% comeback 58% lastLead 78% margin 58.7 | undecided 74.5 support 4.0 uncalled 88.5 first270 13% tiebreak 0% clinch 0% clashes 49.7 stops 7.3
 
 field: hard 98%  stall 0%
-13.1s
+9.4s

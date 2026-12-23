@@ -1,7 +1,7 @@
 /** Votes, the line to win, and how close the election is. */
 import { CANDIDATE_MAP } from '../game/candidates';
 import { WIN_THRESHOLD } from '../game/engine';
-import { electionDay, electionOutlook, rulesFor } from '../game/rules';
+import { electionDay, electionOutlook, rulesFor, settledFor } from '../game/rules';
 import { useGameStore, usePlayerColors } from '../game/store';
 import { useAnimatedNumber } from '../hooks/useAnimatedNumber';
 import { Portrait } from '../components/Portrait';
@@ -34,7 +34,7 @@ function Outlook({ onUntouched, active }: { onUntouched: () => void; active: boo
   const look = v3 ? electionOutlook(state) : null;
   const day = electionDay(state);
   const left = day == null ? null : Math.max(0, day - state.turn);
-  if (state.electionScheduled || left === 0) return <div className="rb-day is-last" role="status"><strong>Final round</strong><span>Then the vote</span></div>;
+  if (state.electionScheduled || left === 0) return <div className="rb-day is-last" role="status"><strong>Final round</strong><span>{v3 && settledFor(state) ? '270 votes secured' : 'Then the vote'}</span></div>;
   if (look) {
     const next = state.turn >= look.limit - 1 && look.limit > state.turn;
     return (

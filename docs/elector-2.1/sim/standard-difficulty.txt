@@ -12,4 +12,4 @@ hard v impossible    n=200 hard wins 20%
    ecoLeadWins 70% voteLeadWins 70% comeback 23% lastLead 55% margin 210.0 | undecided 23.1 support 2.6 uncalled 0.0 first270 100% tiebreak 1% clinch 6% clashes 31.3 stops 8.3
 
 field: medium 58%  hard 51%
-13.2s
+32.3s
