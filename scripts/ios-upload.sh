@@ -11,6 +11,7 @@
 # Usage:
 #   APPLE_API_ISSUER=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx scripts/ios-upload.sh
 #   ELECTOR_NO_SYNC=1 scripts/ios-upload.sh   # skip git pull (local iteration)
+#   ELECTOR_NO_PUSH=1 scripts/ios-upload.sh   # don't push the version bump to main
 set -eu
 
 # ── Fill in your Issuer ID here (once) to avoid needing the env var ──────────
@@ -145,8 +146,14 @@ echo "[ios-upload] Marketing version in Info.plist → $short_version (semver $c
 # Commit and push the version bump so origin/main stays in sync
 git -C "$repo_root" add "$tauri_conf" "$pkg_json"
 git -C "$repo_root" commit -m "chore: bump iOS build number to $next_build (v$current_version)"
-git -C "$repo_root" push origin main
-echo "[ios-upload] Version bump pushed to main"
+# ELECTOR_NO_PUSH=1 keeps the bump local, for releasing a branch that isn't merged
+# (pushing to main also deploys the website and backend).
+if [ "${ELECTOR_NO_PUSH:-0}" != "1" ]; then
+  git -C "$repo_root" push origin main
+  echo "[ios-upload] Version bump pushed to main"
+else
+  echo "[ios-upload] Version bump committed locally, not pushed"
+fi
 
 # ── Archive ───────────────────────────────────────────────────────────────────
 echo "[ios-upload] Archiving (builds frontend + Rust + app — takes a few minutes)..."
