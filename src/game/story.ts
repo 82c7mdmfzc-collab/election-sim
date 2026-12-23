@@ -4,7 +4,7 @@
  */
 import { holdAt } from './rules';
 import { ALL_STATES, STATE_MAP } from './statesData';
-import type { CountStage, ElectoralResult, GameState, PlayerId, RoundRecord, StateId, TurnEvent, TurnReport } from './types';
+import type { CountStage, ElectoralResult, GameState, PlayerId, RoundBooks, RoundRecord, StateId, TurnEvent, TurnReport } from './types';
 
 export type Beat =
   | { kind: 'ability'; playerId: PlayerId; states: StateId[] }
@@ -194,6 +194,29 @@ export function turningPoint(history: readonly RoundRecord[], winner: PlayerId):
   return at < 0 ? null : history[at + 1] ?? null;
 }
 
+/** Each campaign's money over the whole race, or null for older rules that kept no books. */
+export function booksTotal(history: readonly RoundRecord[]): Record<PlayerId, RoundBooks> | null {
+  const out: Record<PlayerId, RoundBooks> = {};
+  for (const h of history) for (const [id, b] of Object.entries(h.books ?? {})) {
+    const sum = out[id] ?? (out[id] = { spent: 0, base: 0, coalition: 0, network: 0, wasted: 0, forfeited: 0 });
+    for (const k of Object.keys(sum) as (keyof RoundBooks)[]) sum[k] += b[k] ?? 0;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** The winner's narrowest states that together were worth the whole margin over the line. Empty when it took more than three. */
+export function decisiveStates(state: Pick<GameState, 'rungs' | 'securedBy'>, result: ElectoralResult, line = 270): StateId[] {
+  const w = result.winner;
+  if (!w || result.decidedBy === 'transfer') return [];
+  const lead = (id: StateId) => { const row = Object.entries(state.rungs[id] ?? {}); return (state.rungs[id]?.[w] ?? 0) - Math.max(0, ...row.filter(([p]) => p !== w).map(([, n]) => n)); };
+  const contested = ALL_STATES.filter((s) => result.stateLeaders[s.id] === w && state.securedBy[s.id] !== w && Object.values(state.rungs[s.id] ?? {}).filter((n) => n > 0).length > 1)
+    .sort((a, b) => lead(a.id) - lead(b.id) || b.electoralVotes - a.electoralVotes);
+  let votes = result.evByPlayer[w] ?? 0;
+  const out: StateId[] = [];
+  for (const s of contested) { if (votes < line || out.length === 3) break; out.push(s.id); votes -= s.electoralVotes; }
+  return votes < line ? out : [];
+}
+
 /** Two or three plain reasons for the result, written to the player reading them. */
 export function lessons(state: GameState, result: ElectoralResult, me: PlayerId): Lesson[] {
   const out: Lesson[] = [];
@@ -207,6 +230,13 @@ export function lessons(state: GameState, result: ElectoralResult, me: PlayerId)
       const took = biggest(turn.flips.filter(([, p]) => p === winner).map(([s]) => s)).slice(0, 2);
       out.push({ title: `Turning point: round ${turn.round}`, text: took.length ? `${name(winner)} took ${took.map((s) => STATE_MAP[s].name).join(' and ')} and led from then on.` : `${name(winner)} moved ahead and stayed there.`, states: took });
     } else out.push({ title: 'Never behind', text: `${name(winner)} led from the first round.` });
+  }
+  const close = decisiveStates(state, result, state.modifiers?.winThreshold ?? 270);
+  if (close.length) out.push({ title: 'Decided by', text: `${close.map((s) => STATE_MAP[s].name).join(', ')}. Without ${close.length > 1 ? 'them' : 'it'}, no majority.`, states: close });
+  const books = booksTotal(history);
+  if (books && winner) {
+    const lead = Object.keys(books).sort((a, b) => books[b].coalition - books[a].coalition)[0];
+    if (books[lead].coalition > 0) out.push({ title: 'The money', text: `${name(lead)} earned $${Math.round(books[lead].coalition).toLocaleString('en-US')}k from coalitions, the most of anyone.${lead !== me && books[me] ? ` You earned $${Math.round(books[me].coalition).toLocaleString('en-US')}k.` : ''}${(books[me]?.forfeited ?? 0) > 0 ? ` You lost $${Math.round(books[me].forfeited)}k in reserves.` : ''}` });
   }
   if (winner && winner !== me) {
     // The states that slipped away by the least, biggest first.
@@ -226,7 +256,7 @@ export function lessons(state: GameState, result: ElectoralResult, me: PlayerId)
   for (const h of history) for (const [s] of h.flips) flipsOf[s] = (flipsOf[s] ?? 0) + 1;
   const hot = Object.entries(flipsOf).sort((a, b) => b[1] - a[1] || STATE_MAP[b[0]].electoralVotes - STATE_MAP[a[0]].electoralVotes)[0];
   if (hot && hot[1] >= 3) out.push({ title: `Battleground: ${STATE_MAP[hot[0]].name}`, text: `It changed hands ${hot[1]} times.`, states: [hot[0]] });
-  return out.slice(0, 3);
+  return out.slice(0, books ? 5 : 3);
 }
 
 export const isCarried = (state: Pick<GameState, 'rungs' | 'rulesVersion' | 'mode' | 'rulesOverride' | 'headlines'>, id: StateId, p: PlayerId) => (state.rungs[id]?.[p] ?? 0) >= holdAt(state, STATE_MAP[id]);

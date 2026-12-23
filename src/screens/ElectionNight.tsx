@@ -1,15 +1,14 @@
 /** Election night: the count, played on the map. Nothing gives the result away early. */
 import { useEffect, useMemo, useState } from 'react';
-import { CANDIDATE_MAP } from '../game/candidates';
 import { nightScript, isCarried, type NightStep } from '../game/story';
 import { STATE_MAP } from '../game/statesData';
 import { useGameStore, usePlayerColors } from '../game/store';
 import { MapView, type Tiles } from '../board/MapView';
 import { SHAPES } from '../board/mapData';
 import { useViewer } from '../board/useBoard';
-import { Poster } from '../ui/Art';
-import { Portrait } from '../components/Portrait';
-import { brightOf, inkOf } from '../ui/ink';
+import { bustOf, headOf } from '../ui/cast';
+import { inkVars } from '../ui/ink';
+import { Mark } from '../ui/Wordmark';
 import { AudioManager } from '../utils/audioManager';
 import { haptic } from '../utils/haptics';
 import { motionReduced } from '../utils/appearance';
@@ -80,11 +79,11 @@ export function ElectionNight({ result, onDone }: { result: ElectoralResult; onD
   let title = 'The polls are closed', text = '';
   if (over) {
     title = winner ? `${winner.name} wins` : 'Nobody reached the line';
-    text = result.decidedBy === 'tiebreak' ? TIEBREAK[result.tiebreak ?? 'draw'] : result.decidedBy === 'transfer' ? 'Decided on second choices' : winner ? `${result.evByPlayer[winner.id]} electoral votes` : 'The campaign goes on';
+    text = result.decidedBy === 'tiebreak' ? TIEBREAK[result.tiebreak ?? 'draw'] : result.decidedBy === 'transfer' ? 'Decided on second choices' : result.decidedBy === 'plurality' && winner ? `Nobody reached ${line}. ${result.evByPlayer[winner.id]} electoral votes is the most` : winner ? `${result.evByPlayer[winner.id]} electoral votes${live.length > 1 ? `, ${result.evByPlayer[winner.id] - Math.max(0, ...live.filter((p) => p.id !== winner.id).map((p) => result.evByPlayer[p.id] ?? 0))} ahead` : ''}` : 'The campaign goes on';
   } else if (at >= 0 && step) {
     const c = step.call;
-    if (c.kind === 'secured') { title = 'Secured states report first'; text = `${c.states.length} states were never in doubt`; }
-    if (c.kind === 'batch') { title = 'More states called'; text = c.states.slice(0, 5).map((s) => STATE_MAP[s].name).join(', ') + (c.states.length > 5 ? '…' : ''); }
+    if (c.kind === 'secured') { title = 'Secured states'; text = `${c.states.length} states, locked before the vote`; }
+    if (c.kind === 'batch') { title = `${c.states.length} states called`; text = c.states.slice(0, 5).map((s) => STATE_MAP[s].name).join(', ') + (c.states.length > 5 ? '…' : ''); }
     if (c.kind === 'transfer') { title = `${name(c.out)} is out`; text = `Nobody has ${line}. ${c.states.length} states go to their next choice.`; }
     if (c.kind === 'close') {
       const s = STATE_MAP[c.states[0]];
@@ -99,26 +98,24 @@ export function ElectionNight({ result, onDone }: { result: ElectoralResult; onD
     <div className={`night${over ? ' is-over' : ''}`} onClick={() => { if (!over) setAt(steps.length); }}>
       <header className="night-race">
         {live.map((p) => {
-          const c = CANDIDATE_MAP[p.candidateId];
-          const id = colors[p.id]?.id ?? 'blue';
           return (
-            <div key={p.id} className={`night-seat${ev(p.id) >= line ? ' is-over-line' : ''}`} style={{ ['--ink' as string]: inkOf(id), ['--bright' as string]: brightOf(id) }}>
-              <Portrait className="night-face" src={c?.portraitUrl ?? ''} initials={p.name.slice(0, 2)} name="" />
-              <b>{ev(p.id)}</b>
+            <div key={p.id} className={`night-seat${ev(p.id) >= line ? ' is-over-line' : ''}`} style={inkVars(colors[p.id]?.id)}>
+              <img className="night-face" src={headOf(p.candidateId)} alt="" />
+              <span className="night-name">{p.name.split(' ').slice(-1)[0]}</span><b>{ev(p.id)}</b>
               <span className="night-bar"><i style={{ width: `${Math.min(100, (ev(p.id) / line) * 100)}%` }} /></span>
             </div>
           );
         })}
         <div className="night-line"><b>{line}</b><small>to win</small></div>
       </header>
-      <div className="night-map"><MapView tiles={tiles} /></div>
-      {at === -1 && <div className="night-title"><span>Election Night</span></div>}
+      <div className="night-map"><MapView tiles={tiles} quiet /></div>
+      {at === -1 && <div className="night-title"><Mark size={46} /><span>Election night</span></div>}
       {over && winner && (
-        <div className="night-winner"><Poster candidateId={winner.candidateId} ribbon={winner.name} eager /></div>
+        <div className="night-winner" style={inkVars(colors[winner.id]?.id)}><img src={bustOf(winner.candidateId)} alt="" /></div>
       )}
-      <footer className={`night-third${closeInk ? ' has-ink' : ''}`} key={`${at}${suspense}`} role="status" style={closeInk ? { ['--ink' as string]: inkOf(colors[closeInk]?.id ?? 'blue') } : undefined}>
+      <footer className={`night-third${closeInk ? ' has-ink' : ''}`} key={`${at}${suspense}`} role="status" style={closeInk ? inkVars(colors[closeInk]?.id) : undefined}>
         <div><strong>{title}</strong><span>{text}</span></div>
-        {over ? <button type="button" onClick={onDone}>{winner ? 'See the results' : 'Keep campaigning'}</button> : <small>Tap to skip</small>}
+        {over ? <button type="button" onClick={onDone}>{winner ? 'Results' : 'Keep campaigning'}</button> : <small>Tap to skip</small>}
       </footer>
     </div>
   );

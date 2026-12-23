@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Poster } from '../ui/Art';
+import { Wordmark } from '../ui/Wordmark';
 
 /**
  * Full-screen "rotate your device" gate. Elector is landscape-only.
@@ -44,7 +44,7 @@ export function OrientationGate() {
   return (
     <div className="orient-gate" role="dialog" aria-modal="true" aria-label="Rotate your device">
       <div className="orient-gate__inner">
-        <Poster candidateId="tooley" ribbon="Elector" eager />
+        <Wordmark size={34} />
         <h2 className="orient-gate__title">Turn your phone sideways</h2>
         <p className="orient-gate__text">
           The whole country fits better that way.

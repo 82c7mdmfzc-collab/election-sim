@@ -10,7 +10,7 @@
  *   landscape (1200×630) — App Store / OG / link previews (the default).
  *   portrait  (1080×1920, 9:16) — TikTok / Reels / Stories.
  * Colors come from an optional `theme` palette (the share-frame cosmetic); the
- * default palette is the classic navy/gold so existing output is unchanged.
+ * default palette is the charcoal of the game itself.
  */
 import { MAP_H, MAP_W, SHAPES } from '../board/mapData';
 
@@ -19,7 +19,7 @@ export const SHARE_CARD_H = 630;
 export const SHARE_CARD_PORTRAIT_W = 1080;
 export const SHARE_CARD_PORTRAIT_H = 1920;
 
-const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+const FONT = "Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 
 export type ShareCardVariant = 'landscape' | 'portrait';
 
@@ -33,11 +33,11 @@ export interface ShareCardPalette {
 }
 
 const DEFAULT_PALETTE: ShareCardPalette = {
-  bg: '#0b1220',
-  accent: '#f59e0b',
-  heading: '#f8fafc',
-  subhead: '#facc15',
-  neutral: '#334155',
+  bg: '#16191d',
+  accent: '#a3adb6',
+  heading: '#f4f6f7',
+  subhead: '#f4f6f7',
+  neutral: '#3a424a',
 };
 
 export interface ShareCardProps {
@@ -51,11 +51,11 @@ export interface ShareCardProps {
   stateColors: Record<string, string>;
   /** Card aspect: landscape (default) or portrait 9:16. */
   variant?: ShareCardVariant;
-  /** Share-frame theme palette. Defaults to classic navy/gold. */
+  /** Share-frame theme palette. Defaults to charcoal. */
   theme?: ShareCardPalette;
   /** Candidate identity line, e.g. "as Donald Trump". */
   subtitle?: string;
-  /** One-line dramatic highlight, e.g. "🔒 14 states secured · 🏛 3 coalitions". */
+  /** One-line dramatic highlight, e.g. "14 states secured, 3 coalitions". */
   highlight?: string;
   /** Equipped victory speech rendered as a short quote. */
   message?: string;
@@ -71,7 +71,6 @@ export interface ShareCardProps {
 
 interface Layout {
   w: number; h: number;
-  rule: number;
   kickerY: number; kickerSize: number;
   headingY: number; headingSize: number;
   subtitleY: number; subtitleSize: number;
@@ -87,7 +86,7 @@ interface Layout {
 
 const LAYOUTS: Record<ShareCardVariant, Layout> = {
   landscape: {
-    w: SHARE_CARD_W, h: SHARE_CARD_H, rule: 6,
+    w: SHARE_CARD_W, h: SHARE_CARD_H,
     kickerY: 50, kickerSize: 22,
     headingY: 100, headingSize: 46,
     subtitleY: 134, subtitleSize: 22,
@@ -100,7 +99,7 @@ const LAYOUTS: Record<ShareCardVariant, Layout> = {
     centerFooter: false,
   },
   portrait: {
-    w: SHARE_CARD_PORTRAIT_W, h: SHARE_CARD_PORTRAIT_H, rule: 10,
+    w: SHARE_CARD_PORTRAIT_W, h: SHARE_CARD_PORTRAIT_H,
     kickerY: 150, kickerSize: 40,
     headingY: 280, headingSize: 88,
     subtitleY: 360, subtitleSize: 46,
@@ -163,7 +162,7 @@ export function ShareCard({
         securedStates != null ? `${securedStates} states secured` : null,
         coalitions != null ? `${coalitions} coalitions` : null,
         runnerUpEV != null ? `Runner-up ${runnerUpEV} EV` : null,
-      ].filter(Boolean).join(' · ')
+      ].filter(Boolean).join(', ')
     : 'Nobody reached the 270 EV threshold';
 
   return (
@@ -174,14 +173,13 @@ export function ShareCard({
       height={L.h}
     >
       <rect width={L.w} height={L.h} fill={theme.bg} />
-      <rect width={L.w} height={L.rule} fill={theme.accent} />
 
       {/* Header */}
       <text
         x={cx} y={L.kickerY} textAnchor="middle"
-        fill={theme.accent} fontFamily={FONT} fontSize={L.kickerSize} fontWeight={700} letterSpacing={6}
+        fill={theme.accent} fontFamily={FONT} fontSize={L.kickerSize} fontWeight={700}
       >
-        ELECTOR · FINAL RESULTS
+        Elector final result
       </text>
       <text
         x={cx} y={L.headingY} textAnchor="middle"
@@ -199,13 +197,13 @@ export function ShareCard({
       )}
       <text
         x={cx} y={L.subheadY} textAnchor="middle"
-        fill={theme.subhead} fontFamily={FONT} fontSize={L.subheadSize} fontWeight={700} letterSpacing={2}
+        fill={theme.subhead} fontFamily={FONT} fontSize={L.subheadSize} fontWeight={700}
       >
-        {winnerName ? `${winnerEV} ELECTORAL VOTES` : 'NO MAJORITY — 270 NEEDED'}
+        {winnerName ? `${winnerEV} ELECTORAL VOTES` : 'NO MAJORITY: 270 NEEDED'}
       </text>
       <text
         x={cx} y={L.statsY} textAnchor="middle"
-        fill="#cbd5e1" fontFamily={FONT} fontSize={L.statsSize} fontWeight={700}
+        fill="#c3cad0" fontFamily={FONT} fontSize={L.statsSize} fontWeight={700}
       >
         {stats}
       </text>
@@ -247,19 +245,19 @@ export function ShareCard({
       {/* Footer */}
       {L.centerFooter ? (
         <>
-          <text x={cx} y={L.footerY} textAnchor="middle" fill="#cbd5e1" fontFamily={FONT} fontSize={L.footerSize} fontWeight={500}>
+          <text x={cx} y={L.footerY} textAnchor="middle" fill="#c3cad0" fontFamily={FONT} fontSize={L.footerSize} fontWeight={500}>
             {line}
           </text>
-          <text x={cx} y={L.footerY + 56} textAnchor="middle" fill="#94a3b8" fontFamily={FONT} fontSize={36} fontWeight={700}>
+          <text x={cx} y={L.footerY + 56} textAnchor="middle" fill="#a3adb6" fontFamily={FONT} fontSize={36} fontWeight={700}>
             playelector.com
           </text>
         </>
       ) : (
         <>
-          <text x={40} y={L.footerY} fill="#cbd5e1" fontFamily={FONT} fontSize={L.footerSize + 2} fontWeight={500}>
+          <text x={40} y={L.footerY} fill="#c3cad0" fontFamily={FONT} fontSize={L.footerSize + 2} fontWeight={500}>
             {line}
           </text>
-          <text x={L.w - 40} y={L.footerY} textAnchor="end" fill="#94a3b8" fontFamily={FONT} fontSize={20} fontWeight={700}>
+          <text x={L.w - 40} y={L.footerY} textAnchor="end" fill="#a3adb6" fontFamily={FONT} fontSize={20} fontWeight={700}>
             playelector.com
           </text>
         </>

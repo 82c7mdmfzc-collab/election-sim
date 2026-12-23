@@ -10,14 +10,14 @@ import { DEFAULT_VICTORY_MESSAGE_ID, isVictoryMessageAvailable, victoryMessageTe
 import type { BotDifficulty } from '../game/types';
 import { MapView, type Tiles } from '../board/MapView';
 import { useViewer } from '../board/useBoard';
-import { Portrait } from '../components/Portrait';
 import { RewardReveal } from '../components/RewardReveal';
 import { Medals } from '../ui/Art';
-import { LEVEL, posterOf } from '../ui/posters';
+import { bustOf, headOf } from '../ui/cast';
+import { LEVEL } from '../ui/posters';
 import { recordCampaign } from '../utils/career';
 import { CHALLENGES } from '../game/challenges';
 import { useProfile } from '../hooks/useProfile';
-import { brightOf, inkOf } from '../ui/ink';
+import { inkVars } from '../ui/ink';
 import { track } from '../utils/analytics';
 import { AudioManager } from '../utils/audioManager';
 import { motionReduced } from '../utils/appearance';
@@ -30,7 +30,8 @@ function useShare() {
   const colors = usePlayerColors();
   const unlocked = useProfile((s) => s.profile.unlockedCharacters);
   const picked = getSelectedVictoryMessage();
-  const speech = victoryMessageText(isVictoryMessageAvailable(picked, unlocked) ? picked : DEFAULT_VICTORY_MESSAGE_ID);
+  // Only a line the player chose themselves goes on the card. There is no default speech.
+  const speech = picked !== DEFAULT_VICTORY_MESSAGE_ID && isVictoryMessageAvailable(picked, unlocked) ? victoryMessageText(picked) : undefined;
   async function share() {
     if (busy) return;
     setBusy(true);
@@ -72,27 +73,28 @@ function useShare() {
       track('share_failed', { surface: 'victory', share_type: 'result_card', variant: 'portrait', reason_category: 'render_or_share_error' });
     } finally { setBusy(false); }
   }
-  return { share, busy, speech };
+  return { share, busy };
 }
 
 export function Results() {
   const store = useGameStore();
   const me = useViewer();
   const colors = usePlayerColors();
-  const { share, busy, speech } = useShare();
+  const { share, busy } = useShare();
   const result = store.electionResult;
   const winner = store.players.find((p) => p.id === result?.winner) ?? null;
   const online = store.multiplayerMode === 'online';
   const passAndPlay = !online && store.players.filter((p) => !p.isBot).length > 1;
   const forfeit = !!result?.forfeitVictors?.length;
   const won = passAndPlay || winner?.id === me.id || (result?.forfeitVictors?.includes(me.id) ?? false);
-  const ink = (id: string) => ({ ['--ink' as string]: inkOf(colors[id]?.id ?? 'blue'), ['--bright' as string]: brightOf(colors[id]?.id ?? 'blue') });
+  const ink = (id: string) => inkVars(colors[id]?.id);
   const hero = winner ?? me;
   const [news] = useState(() => recordCampaign(useGameStore.getState(), Date.now()));
   const reasons = useMemo(() => (result && winner && !forfeit ? lessons(useGameStore.getState(), result, passAndPlay ? winner.id : me.id) : []), [result, winner, me.id, passAndPlay, forfeit]);
   const ranked = [...store.players].sort((a, b) => (result?.evByPlayer[b.id] ?? 0) - (result?.evByPlayer[a.id] ?? 0));
 
   // Replay: every lead change of the campaign, half a second a round.
+  const margin = winner ? (result?.evByPlayer[winner.id] ?? 0) - Math.max(0, ...ranked.filter((p) => p.id !== winner.id).map((p) => result?.evByPlayer[p.id] ?? 0)) : 0;
   const history = useMemo(() => store.history ?? [], [store.history]);
   const [round, setRound] = useState<number | null>(null);
   useEffect(() => {
@@ -122,30 +124,36 @@ export function Results() {
     if (chosen.length < 2) { store.reset(); return; }
     const bots: Record<string, BotDifficulty> = {};
     for (const p of store.players) if (p.isBot && p.botDifficulty) bots[p.candidateId] = p.botDifficulty;
-    store.startGame(chosen, store.turnTimeLimit, bots, { mode: store.mode });
+    store.startGame(chosen, store.turnTimeLimit, bots, { mode: store.mode, headlines: store.headlines });
   }
 
   return (
     <div className={`res${won ? ' is-won' : ' is-lost'}`} style={ink(hero.id)}>
       <section className="res-hero">
-        <Portrait className="res-art" src={winner ? posterOf(winner.candidateId) : CANDIDATE_MAP[hero.candidateId]?.portraitUrl ?? ''} initials={hero.name.slice(0, 2)} name={hero.name} />
-        <div className="res-poster">
+        <div>
           <small>{passAndPlay ? 'President-elect' : won ? 'You won' : winner ? 'You lost' : 'No winner'}</small>
           <h1>{hero.name}</h1>
-          <p>{forfeit ? 'Everyone else left the race' : winner ? <><b>{result?.evByPlayer[winner.id]}</b> electoral votes</> : 'The race ended without a result'}</p>
+          <p>{forfeit ? 'Everyone else left the race' : winner ? <><b>{result?.evByPlayer[winner.id]}</b> votes, {margin} ahead</> : 'The race ended without a result'}</p>
         </div>
+        <img className="res-art" src={bustOf(hero.candidateId)} alt="" />
       </section>
       <section className="res-map">
-        <MapView tiles={tiles} />
-        {history.length > 1 && <button type="button" className="res-replay" onClick={() => { AudioManager.play('click'); setRound(round == null ? 0 : null); }}>{round == null ? 'Watch the replay' : `Round ${Math.min(round, history.length) || 1}`}</button>}
+        <MapView tiles={tiles} quiet />
+        {history.length > 1 && <button type="button" className="res-replay" onClick={() => { AudioManager.play('click'); setRound(round == null ? 0 : null); }}>{round == null ? 'Replay' : `Round ${Math.min(round, history.length) || 1}`}</button>}
       </section>
       <section className="res-side">
         <div className="res-scroll">
-          <ul className="res-rank">
-            {ranked.map((p) => (
-              <li key={p.id} style={ink(p.id)}><Portrait className="rc-face" src={CANDIDATE_MAP[p.candidateId]?.portraitUrl ?? ''} initials={p.name.slice(0, 2)} name="" /><span>{p.name}<small>{Object.values(store.securedBy).filter((o) => o === p.id).length} secured · {STATE_GROUPS.filter((g) => store.stateGroupDominance[g.id] === p.id).length} coalitions</small></span><b>{result?.evByPlayer[p.id] ?? 0}</b></li>
-            ))}
-          </ul>
+          <table className="res-rank">
+            <thead><tr><th scope="col">Campaign</th><th scope="col">Secured</th><th scope="col">Coalitions</th><th scope="col">Votes</th></tr></thead>
+            <tbody>{ranked.map((p) => (
+              <tr key={p.id} style={ink(p.id)}>
+                <th scope="row"><img src={headOf(p.candidateId)} alt="" />{p.name.split(' ').slice(-1)[0]}</th>
+                <td>{Object.values(store.securedBy).filter((o) => o === p.id).length}</td>
+                <td>{STATE_GROUPS.filter((g) => store.stateGroupDominance[g.id] === p.id).length}</td>
+                <td><b>{result?.evByPlayer[p.id] ?? 0}</b></td>
+              </tr>
+            ))}</tbody>
+          </table>
           {(news.medals.length > 0 || news.challenge || news.records.length > 0) && (
             <ul className="res-news">
               {news.medals.length > 0 && <li><Medals won={news.medals} fresh={news.medals} only /><span>{news.medals.map((m) => LEVEL[m]).join(' and ')} beaten as {me.name.split(' ').slice(-1)[0]}</span></li>}
@@ -153,9 +161,8 @@ export function Results() {
               {news.records.map((r) => <li key={r}>{r}</li>)}
             </ul>
           )}
-          <RewardReveal />
           {reasons.map((l) => <div key={l.title} className="res-why"><strong>{l.title}</strong><p>{l.text}</p></div>)}
-          {won && winner && <blockquote className="res-speech">“{speech}”</blockquote>}
+          <RewardReveal />
         </div>
         <div className="res-acts">
           <button type="button" className="btn btn--main" onClick={rematch}>{online ? 'New lobby' : 'Rematch'}</button>

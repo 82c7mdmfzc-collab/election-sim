@@ -73,6 +73,10 @@ export interface LocalPrefs {
   firstGameplayTipsSeen: boolean;
   /** Whether the interactive guided first game (spotlight coach-marks) is complete. */
   guidedOnboardingDone: boolean;
+  /** Ids of first-campaign tips already shown, so none is ever repeated. */
+  tipsSeen: string[];
+  /** Occasional headline events in new Standard and Quick campaigns. Off unless asked for. */
+  headlinesEnabled: boolean;
   /** Normalized usernames the player has blocked online (Apple Guideline 1.2). */
   blockedPlayers: string[];
   /** Whether we've already shown the OS notification-permission prompt once. */
@@ -120,6 +124,8 @@ const DEFAULTS: LocalPrefs = {
   firstRunCoachDismissed: false,
   firstGameplayTipsSeen: false,
   guidedOnboardingDone: false,
+  tipsSeen: [],
+  headlinesEnabled: false,
   blockedPlayers: [],
   notifPermissionAsked: false,
   lastReviewUnlockCount: 0,
@@ -184,6 +190,10 @@ export const isFirstGameplayTipsSeen = () => getPrefs().firstGameplayTipsSeen;
 export const markFirstGameplayTipsSeen = () => setPrefs({ firstGameplayTipsSeen: true });
 export const isGuidedOnboardingDone = () => getPrefs().guidedOnboardingDone;
 export const markGuidedOnboardingDone = () => setPrefs({ guidedOnboardingDone: true });
+export const getTipsSeen = () => getPrefs().tipsSeen;
+export const markTipSeen = (id: string) => { const seen = getPrefs().tipsSeen; if (!seen.includes(id)) setPrefs({ tipsSeen: [...seen, id] }); };
+export const isHeadlinesEnabled = () => getPrefs().headlinesEnabled;
+export const setHeadlinesEnabled = (headlinesEnabled: boolean) => setPrefs({ headlinesEnabled });
 export const getLastReviewUnlockCount = () => getPrefs().lastReviewUnlockCount;
 export const setLastReviewUnlockCount = (lastReviewUnlockCount: number) => setPrefs({ lastReviewUnlockCount });
 export const isFirstWinSocialSeen = () => getPrefs().firstWinSocialSeen;

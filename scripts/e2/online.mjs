@@ -41,22 +41,24 @@ function changed(row) {
   }
 }
 const asSeat = (p, isHost) => ({ id: p.id, candidateId: p.candidateId, name: p.name, isHost });
-const open = (uid, v2) => [...lobbies.values()].filter((l) => l.status === 'waiting' && l.is_public && l.host_uid !== uid && (v2 || (l.game_state.rulesVersion ?? 1) === 1));
+const open = (uid, max) => [...lobbies.values()].filter((l) => l.status === 'waiting' && l.is_public && l.host_uid !== uid && (l.game_state.rulesVersion ?? 1) <= max);
 const rpc = {
   create_lobby(uid, a) {
     const g = a.p_game_state, host = asSeat(g.players[0], true);
     const state = { playerCount: a.p_player_count, hostPlayerId: host.id, players: [host] };
-    if (String(g.rulesVersion) === '2') Object.assign(state, { rulesVersion: 2, mode: g.mode === 'quick' ? 'quick' : 'standard' });
+    if (['2', '3'].includes(String(g.rulesVersion))) Object.assign(state, { rulesVersion: Number(g.rulesVersion), mode: g.mode === 'quick' ? 'quick' : 'standard' });
     const row = { id: randomUUID(), room_code: a.p_room_code, is_public: a.p_is_public, status: 'waiting', player_count: a.p_player_count, game_state: state, host_uid: uid, crazy_mode: false, created_at: now(), updated_at: now() };
     lobbies.set(row.id, row); seats.push({ lobby_id: row.id, auth_uid: uid, player_id: host.id });
     return [row];
   },
   find_lobby_by_code: (_u, a) => [...lobbies.values()].filter((l) => l.room_code === a.p_room_code && l.status === 'waiting'),
-  list_public_lobbies: (uid) => open(uid, false),
-  list_public_lobbies_v2: (uid) => open(uid, true),
+  list_public_lobbies: (uid) => open(uid, 1),
+  list_public_lobbies_v2: (uid) => open(uid, 2),
+  list_public_lobbies_v3: (uid) => open(uid, 3),
+  online_rules_version: () => 3,
   join_lobby_player(uid, a) {
     const row = lobbies.get(a.p_lobby_id);
-    if (row.game_state.rulesVersion === 2 && String(a.p_player.rulesVersion ?? 1) !== '2') return fail('UPDATE_REQUIRED');
+    if ((row.game_state.rulesVersion ?? 1) > Number(a.p_player.rulesVersion ?? 1)) return fail('UPDATE_REQUIRED');
     if (row.game_state.players.some((p) => p.candidateId === a.p_player.candidateId)) return fail('candidate already taken');
     row.game_state = { ...row.game_state, players: [...row.game_state.players, asSeat(a.p_player, false)] };
     seats.push({ lobby_id: row.id, auth_uid: uid, player_id: a.p_player.id });
@@ -165,15 +167,15 @@ const read = (page) => page.evaluate(() => { const s = window.__s.getState(); re
 let code1 = 1;
 try {
   const [host, guest] = await Promise.all([client('host'), client('guest')]);
-  await Promise.all([host, guest].map(async (p) => { await nav(p, 'Play with friends'); await nav(p, 'Online'); }));
+  await Promise.all([host, guest].map(async (p) => { await nav(p, 'Multiplayer'); await nav(p, 'Online'); }));
   await nav(host, 'Host a game'); await nav(host, 'Harris'); await shot(host, 'host'); await nav(host, 'Open to anyone');
   await host.waitForSelector('.mp-code strong');
   const room = await host.$eval('.mp-code strong', (e) => e.textContent.trim());
   const row = [...lobbies.values()][0];
-  check('A new room is stamped with Rules 2.0', row.game_state.rulesVersion === 2 && row.game_state.mode === 'quick');
-  check('Older apps do not see the room', rpc.list_public_lobbies(USERS.old).length === 0);
-  check('Newer apps do see the room', rpc.list_public_lobbies_v2(USERS.old).length === 1);
-  const refused = rpc.join_lobby_player(USERS.old, { p_lobby_id: row.id, p_player: { id: randomUUID(), candidateId: 'biden', name: 'old' } });
+  check('A new room is stamped with Rules 3', row.game_state.rulesVersion === 3 && row.game_state.mode === 'quick');
+  check('Older apps do not see the room', rpc.list_public_lobbies(USERS.old).length === 0 && rpc.list_public_lobbies_v2(USERS.old).length === 0);
+  check('Newer apps do see the room', rpc.list_public_lobbies_v3(USERS.old).length === 1);
+  const refused = rpc.join_lobby_player(USERS.old, { p_lobby_id: row.id, p_player: { id: randomUUID(), candidateId: 'joe_biden', name: 'old', rulesVersion: 2 } });
   check('An older app is told to update instead of joining', refused?.body?.message === 'UPDATE_REQUIRED' && row.game_state.players.length === 1);
   await nav(guest, 'Join a game'); await guest.waitForSelector('.mp-public'); await shot(guest, 'join');
   await guest.type('.mp-join__input', room); await nav(guest, 'Find game'); await nav(guest, 'Trump'); await shot(guest, 'pick'); await nav(guest, 'Join');
@@ -183,7 +185,7 @@ try {
   const begin = async (p) => { await p.waitForFunction(() => document.querySelector('.vs') || document.querySelector('.commit'), { timeout: 15000 }); await p.evaluate(() => document.querySelector('.vs')?.click()); await p.waitForSelector('.commit', { timeout: 15000 }); };
   await Promise.all([begin(host), begin(guest)]);
   let [h, g] = await Promise.all([read(host), read(guest)]);
-  check('Both clients start on the same rules, mode and seed', h.rules === 2 && g.rules === 2 && h.mode === 'quick' && h.seed === g.seed && h.seed > 0);
+  check('Both clients start on the same rules, mode and seed', h.rules === 3 && g.rules === 3 && h.mode === 'quick' && h.seed === g.seed && h.seed > 0);
   check('Saved mastery gives no edge online', JSON.stringify(h.mult) === JSON.stringify(row.game_state.players.map((p) => p.affinities)));
 
   /** Plan with a real bot but click the real Commit button, so the client path is exercised. */

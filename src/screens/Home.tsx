@@ -1,17 +1,24 @@
-/** Home: your candidate's poster, one obvious thing to press, everything else quiet. */
+/** Home: your campaign on the map, and a short list of things to do. */
+import { useMemo } from 'react';
 import { CANDIDATE_MAP } from '../game/candidates';
+import { briefOf, favoured } from '../game/briefs';
 import { claimableAchievements } from '../game/achievements';
 import { avatarImageUrl } from '../game/avatars';
 import { canResumeCampaign } from '../game/savedCampaign';
 import { claimableCount } from '../game/season';
-import { roundsToElection } from '../game/rules';
-import { useGameStore } from '../game/store';
+import { electionOutlook, roundsToElection, rulesFor } from '../game/rules';
+import { useGameStore, usePlayerColors } from '../game/store';
 import { selectFunds, selectIsSignedIn, useProfile } from '../hooks/useProfile';
+import { MapView, type Tiles } from '../board/MapView';
+import { useRace, useTiles, useViewer } from '../board/useBoard';
 import { Avatar } from '../components/Avatar';
 import { SettingsIcon } from '../components/icons';
-import { Medals, Poster } from '../ui/Art';
 import { LEVEL } from '../ui/posters';
+import { bustOf } from '../ui/cast';
+import { inkVars } from '../ui/ink';
+import { Wordmark } from '../ui/Wordmark';
 import { Screen } from '../ui/Screen';
+import type { PendingPurchase } from '../game/types';
 import { AudioManager } from '../utils/audioManager';
 import { getCareer } from '../utils/career';
 import { getDailyChallengeLocal } from '../utils/localPrefs';
@@ -19,6 +26,49 @@ import { dailyDateKey } from '../game/dailyChallenge';
 
 export type HomeGo = 'bot' | 'daily' | 'friends' | 'candidates' | 'career' | 'shop';
 const surname = (id: string) => CANDIDATE_MAP[id]?.name.split(' ').slice(-1)[0] ?? '';
+const NO_PLAN: PendingPurchase[] = [];
+
+/** The saved campaign as it stood at the end of the last round. Never a count in progress. */
+function SavedScene() {
+  const me = useViewer();
+  const tiles = useTiles(NO_PLAN, null);
+  const race = useRace();
+  const game = useGameStore();
+  const colors = usePlayerColors();
+  const counting = game.phase === 'ELECTION' || game.phase === 'ELECTION_TALLY';
+  const v3 = rulesFor(game).version === 3;
+  const look = v3 ? electionOutlook(game) : null;
+  const left = roundsToElection(game);
+  return (
+    <>
+      <div className="hm-map"><MapView tiles={counting ? {} : tiles} /></div>
+      <div className="hm-bust" style={inkVars(colors[me.id]?.id)}><img src={bustOf(me.candidateId)} alt="" /></div>
+      <footer className="hm-state">
+        {counting ? <span>The votes are in. Resume to watch the count.</span> : <>
+          {game.players.filter((p) => !p.eliminated).map((p) => <span key={p.id} style={inkVars(colors[p.id]?.id)}><i />{surname(p.candidateId)} <b>{v3 ? race[p.id].held : race[p.id].projected}</b></span>)}
+          <em>{look ? look.final ? 'Final round' : look.live ? `${Math.round(look.chance * 100)}% chance of an election` : `${look.entered} of 51 states claimed` : left != null ? `${left} ${left === 1 ? 'round' : 'rounds'} left` : ''}</em>
+        </>}
+      </footer>
+    </>
+  );
+}
+
+/** No campaign running: your candidate and the ground that suits them. */
+function CandidateScene({ id }: { id: string }) {
+  const c = CANDIDATE_MAP[id] ?? CANDIDATE_MAP.harris;
+  const tiles = useMemo(() => {
+    const f = favoured(c); const out: Tiles = {};
+    for (const s of f.good) out[s] = { owner: c.color, level: briefOf(c.id).start.includes(s) ? 2 : 1 };
+    return out;
+  }, [c]);
+  return (
+    <>
+      <div className="hm-map"><MapView tiles={tiles} /></div>
+      <div className="hm-bust" style={inkVars(c.color)}><img src={bustOf(c.id)} alt="" /></div>
+      <footer className="hm-state" style={inkVars(c.color)}><span><i />{c.name}</span><em>{briefOf(c.id).plan}. Their best states are lit</em></footer>
+    </>
+  );
+}
 
 export function Home({ go, onQuick, onFirst, onAccount, onSettings }: { go: (m: HomeGo) => void; onQuick: () => void; onFirst: () => void; onAccount: () => void; onSettings: () => void }) {
   const game = useGameStore();
@@ -33,53 +83,55 @@ export function Home({ go, onQuick, onFirst, onAccount, onSettings }: { go: (m: 
   const saved = canResumeCampaign(game.phase);
   const veteran = career.played > 0 || counters.gamesFinished > 0;
   const { setup } = career;
-  const face = saved ? game.players.find((p) => !p.isBot)?.candidateId ?? setup.candidateId : setup.candidateId;
   const press = (fn: () => void, sound = 'click') => () => { AudioManager.play(sound); fn(); };
   const due = (signedIn && season ? claimableCount(season) : 0) + (signedIn ? claimableAchievements(counters, claimed).length : 0);
   const daily = getDailyChallengeLocal();
   const ranToday = daily.lastPlayedDate === dailyDateKey();
 
-  const rounds = game.phase === 'PLANNING' ? roundsToElection(game) : null;
   const main = saved
-    ? { label: game.phase === 'GAME_OVER' ? 'See the result' : 'Resume', sub: rounds != null && rounds >= 0 ? `Round ${game.turn} · election in ${rounds}` : `Round ${game.turn}`, run: () => game.resumeGame() }
-    : !veteran ? { label: 'First campaign', sub: 'Learn it by playing it', run: onFirst }
-    : { label: setup.mode === 'quick' ? 'Quick campaign' : 'Play again', sub: `${surname(setup.candidateId)} against ${setup.opponents === 1 ? `one ${LEVEL[setup.difficulty]} rival` : `${setup.opponents} ${LEVEL[setup.difficulty]} rivals`}`, run: onQuick };
+    ? { label: game.phase === 'GAME_OVER' ? 'See the result' : 'Resume', sub: `${surname(game.players.find((p) => !p.isBot)?.candidateId ?? '')}, round ${game.turn}`, run: () => game.resumeGame() }
+    : !veteran ? { label: 'First campaign', sub: 'Learn it by playing', run: onFirst }
+    : { label: 'Play again', sub: `${surname(setup.candidateId)}, ${setup.mode === 'quick' ? 'Quick' : 'Standard'}, ${LEVEL[setup.difficulty]}`, run: onQuick };
 
   return (
     <div className="hm">
-      <Poster candidateId={face} ribbon="Elector" className="hm-poster" eager />
-      <header className="hm-top">
-        <button type="button" className="hm-id" onClick={press(onAccount)} aria-label={signedIn ? 'Your account' : 'Sign in'}>
-          <Avatar src={signedIn ? avatarImageUrl(avatar) : ''} initials={(signedIn ? name ?? 'You' : 'E').slice(0, 2).toUpperCase()} name="" className="hm-avatar" wrapperClassName="hm-avatar" />
-          <span>{signedIn ? name : 'Sign in'}</span>
-        </button>
-        <button type="button" className="hm-gear" onClick={press(onSettings)} aria-label="Settings"><SettingsIcon size={22} /></button>
-      </header>
-      <section className="hm-play">
-        <button type="button" className="hm-main" onClick={press(main.run, 'confirm')}><strong>{main.label}</strong><span>{main.sub}</span></button>
-        <button type="button" className="hm-second" onClick={press(() => go('bot'))}><strong>New campaign</strong><span>Choose candidate, rivals and length</span></button>
-        <button type="button" className="hm-second" onClick={press(() => go('daily'))}><strong>Daily Race</strong><span>{ranToday ? `Done: ${daily.lastEv} votes` : 'Same map for everyone today'}</span>{daily.streak > 0 && <em>{daily.streak} days</em>}</button>
-        <button type="button" className="hm-second" onClick={press(() => go('friends'))}><strong>Play with friends</strong><span>Online, or pass one phone</span></button>
+      <section className="hm-desk">
+        <header className="hm-top">
+          <Wordmark />
+          <button type="button" className="hm-id" onClick={press(onAccount)} aria-label={signedIn ? 'Your account' : 'Sign in'}>
+            {signedIn ? <Avatar src={avatarImageUrl(avatar)} initials={(name ?? 'You').slice(0, 2).toUpperCase()} name="" className="hm-avatar" wrapperClassName="hm-avatar" /> : <span>Sign in</span>}
+          </button>
+        </header>
+        <div className="hm-play">
+          <button type="button" className="hm-main" onClick={press(main.run, 'confirm')}><strong>{main.label}</strong><span>{main.sub}</span></button>
+          <button type="button" className="hm-second" onClick={press(() => go('bot'))}><strong>Single player</strong><span>Against the computer</span></button>
+          <button type="button" className="hm-second" onClick={press(() => go('friends'))}><strong>Multiplayer</strong><span>Online or one device</span></button>
+          <button type="button" className="hm-second" onClick={press(() => go('daily'))}><strong>Daily Race</strong><span>{ranToday ? `Done, ${daily.lastEv} votes` : daily.streak > 0 ? `${daily.streak}-day streak` : 'Same race for everyone'}</span></button>
+        </div>
+        <nav className="hm-nav">
+          <button type="button" onClick={press(() => go('candidates'))}>Candidates</button>
+          <button type="button" onClick={press(() => go('career'))}>Career{due > 0 && <em>{due}</em>}</button>
+          <button type="button" onClick={press(() => go('shop'))} aria-label={signedIn && veteran ? `Store, ${funds.toLocaleString()} Funds` : 'Store'}>Store</button>
+          <button type="button" className="hm-gear" onClick={press(onSettings)} aria-label="Settings"><SettingsIcon size={20} /></button>
+        </nav>
       </section>
-      <nav className="hm-nav">
-        <button type="button" onClick={press(() => go('candidates'))}><strong>Candidates</strong>{veteran ? <Medals won={career.medals[face] ?? []} /> : <span>Ten campaigns, ten styles</span>}</button>
-        <button type="button" onClick={press(() => go('career'))}><strong>Career</strong><span>{career.played ? `${career.won} won of ${career.played}` : 'Records and rewards'}</span>{due > 0 && <em>{due}</em>}</button>
-        <button type="button" onClick={press(() => go('shop'))}><strong>Store</strong><span>{signedIn && veteran ? `${funds.toLocaleString()} Funds` : 'New candidates'}</span></button>
-      </nav>
+      <section className="hm-scene" aria-label={saved ? 'Your saved campaign' : 'Your candidate'}>{saved ? <SavedScene /> : <CandidateScene id={setup.candidateId} />}</section>
     </div>
   );
 }
 
 export function Friends({ onOnline, onLocal, onBack }: { onOnline: () => void; onLocal: () => void; onBack: () => void }) {
+  const card = (go: () => void, title: string, text: string, ids: [string, string]) => (
+    <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); go(); }}>
+      <span className="fr-pair">{ids.map((id) => <i key={id} style={inkVars(CANDIDATE_MAP[id].color)}><img src={bustOf(id)} alt="" /></i>)}</span>
+      <strong>{title}</strong><small>{text}</small>
+    </button>
+  );
   return (
-    <Screen title="Play with friends" onBack={onBack}>
+    <Screen title="Multiplayer" onBack={onBack}>
       <div className="fr">
-        <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); onOnline(); }}>
-          <Poster candidateId="jfk" ribbon="Online" /><strong>Online</strong><span>Share a code. Everyone plays on their own device.</span>
-        </button>
-        <button type="button" className="fr-card" onClick={() => { AudioManager.play('click'); onLocal(); }}>
-          <Poster candidateId="washington" ribbon="Pass and play" /><strong>Pass and play</strong><span>Two to four players, one device, secret plans.</span>
-        </button>
+        {card(onOnline, 'Online', 'Share a code. Everyone plays on their own device.', ['harris', 'trump'])}
+        {card(onLocal, 'Pass and play', 'Two to four players on this device. Plans stay secret.', ['lincoln', 'tooley'])}
       </div>
     </Screen>
   );

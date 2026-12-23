@@ -20,6 +20,7 @@
  *   host-only — guests are blocked by a guard and receive the new phase via Realtime.
  */
 
+import { setUpdateRequiredFromServer } from '../utils/updateGate';
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -979,7 +980,7 @@ export const useGameStore = create<GameStore>()(
 
         syncFromPayload(payload) {
           // A room running rules this build does not know must not be guessed at.
-          if (!supportsRules(payload.rulesVersion)) { set({ updateRequired: true }); return; }
+          if (!supportsRules(payload.rulesVersion)) { set({ updateRequired: true }); setUpdateRequiredFromServer(); return; }
           // Defense-in-depth: turn numbers never legitimately decrease, so reject
           // any payload that tries to roll the game backward (a stale Realtime
           // event, or a tampered write). Phase transitions keep the same turn, so

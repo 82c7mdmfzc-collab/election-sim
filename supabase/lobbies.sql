@@ -304,7 +304,7 @@ as $$
   limit 20;
 $$;
 
--- Rules 2.0 clients can play both rule sets, so they see every open room.
+-- Rules 2.0 clients see every room they can play, and none of the newer ones.
 create or replace function public.list_public_lobbies_v2()
 returns table (
   id uuid,
@@ -324,6 +324,7 @@ as $$
   select l.id, l.room_code, l.is_public, l.status, l.player_count, l.game_state, l.created_at, l.updated_at
   from public.lobbies l
   where l.status = 'waiting' and l.is_public = true
+    and coalesce(l.game_state->>'rulesVersion', '1') in ('1', '2')
     and (l.host_uid is null or l.host_uid <> auth.uid())
     and not exists (
       select 1 from public.lobby_participants lp
@@ -332,6 +333,42 @@ as $$
   order by l.created_at desc
   limit 20;
 $$;
+
+-- Rules 3 clients play every version so far.
+create or replace function public.list_public_lobbies_v3()
+returns table (
+  id uuid,
+  room_code text,
+  is_public boolean,
+  status text,
+  player_count integer,
+  game_state jsonb,
+  created_at timestamptz,
+  updated_at timestamptz
+)
+language sql
+security definer
+set search_path = public
+stable
+as $$
+  select l.id, l.room_code, l.is_public, l.status, l.player_count, l.game_state, l.created_at, l.updated_at
+  from public.lobbies l
+  where l.status = 'waiting' and l.is_public = true
+    and coalesce(l.game_state->>'rulesVersion', '1') in ('1', '2', '3')
+    and (l.host_uid is null or l.host_uid <> auth.uid())
+    and not exists (
+      select 1 from public.lobby_participants lp
+      where lp.lobby_id = l.id and lp.auth_uid = auth.uid()
+    )
+  order by l.created_at desc
+  limit 20;
+$$;
+
+-- Which rules this server can host. Clients ask before creating a room, so a new app
+-- against an older server keeps hosting the older rules. Deploy resolve-turn first:
+-- this answer is what switches Rules 3 rooms on.
+create or replace function public.online_rules_version()
+returns integer language sql immutable as $$ select 3 $$;
 
 -- ── RPC: cleanup_stale_lobbies — expire and delete inactive lobbies ───────────
 -- Called at the start of create_lobby so cleanup piggybacks on normal usage.
@@ -424,11 +461,11 @@ begin
     'players', jsonb_build_array(v_host)
   );
 
-  -- Rules 2.0: stamped only when the host's client asks for it, so an older host
-  -- still gets the rules it can play. Anything unrecognised means the old rules.
-  if p_game_state->>'rulesVersion' = '2' then
+  -- Rules version: stamped only when the host's client asks for one, so an older host
+  -- still gets the rules it can play. Anything unrecognised means the original rules.
+  if p_game_state->>'rulesVersion' in ('2', '3') then
     v_state := v_state || jsonb_build_object(
-      'rulesVersion', 2,
+      'rulesVersion', (p_game_state->>'rulesVersion')::integer,
       'mode', case when p_game_state->>'mode' = 'quick' then 'quick' else 'standard' end
     );
   end if;
@@ -485,9 +522,10 @@ begin
   if v_state is null then raise exception 'lobby not found'; end if;
   if v_status <> 'waiting' then raise exception 'lobby not joinable'; end if;
 
-  -- A Rules 2.0 room only takes clients that know those rules. Older apps read
-  -- UPDATE_REQUIRED as "please update", which is exactly the right message.
-  if v_state->>'rulesVersion' = '2' and coalesce(p_player->>'rulesVersion', '1') <> '2' then
+  -- A room only takes clients that know its rules. Older apps read UPDATE_REQUIRED as
+  -- "please update", which is exactly the right message. An unreadable version is the oldest.
+  if (case when v_state->>'rulesVersion' ~ '^[0-9]{1,3}$' then (v_state->>'rulesVersion')::integer else 1 end)
+     > (case when p_player->>'rulesVersion' ~ '^[0-9]{1,3}$' then (p_player->>'rulesVersion')::integer else 1 end) then
     raise exception 'UPDATE_REQUIRED' using errcode = 'P0001';
   end if;
 
@@ -868,6 +906,10 @@ revoke execute on function public.list_public_lobbies() from public, anon;
 grant execute on function public.list_public_lobbies()                            to authenticated;
 revoke execute on function public.list_public_lobbies_v2() from public, anon;
 grant execute on function public.list_public_lobbies_v2()                         to authenticated;
+revoke execute on function public.list_public_lobbies_v3() from public, anon;
+grant execute on function public.list_public_lobbies_v3()                         to authenticated;
+revoke execute on function public.online_rules_version() from public, anon;
+grant execute on function public.online_rules_version()                           to authenticated;
 revoke execute on function public.create_lobby(text, boolean, integer, jsonb) from public, anon;
 grant execute on function public.create_lobby(text, boolean, integer, jsonb)      to authenticated;
 revoke execute on function public.join_lobby_player(uuid, jsonb) from public, anon;

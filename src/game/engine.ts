@@ -692,6 +692,15 @@ export function roundModifiers(state: GameState): GameModifiers | undefined {
   return { ...base, stateCostMults: mults };
 }
 
+/** How this round's income is scaled. The board's forecast uses the same step. */
+export function incomeModifiers(mods: GameModifiers | undefined, rules: Ruleset): GameModifiers {
+  return {
+    ...mods, incomeMult: (mods?.incomeMult ?? 1) * rules.incomeMult,
+    coalitionPayoutMult: (mods?.coalitionPayoutMult ?? 1) * (rules.version === 3 ? 1 : rules.coalitionMult),
+    nationalBonusMult: (mods?.nationalBonusMult ?? 1) * rules.networkMult,
+  };
+}
+
 // ── Rules 2.0 actions ─────────────────────────────────────────────────────────
 
 /** The rival with most influence in a state, or null. */
@@ -1076,11 +1085,7 @@ function resolveTurnV2(
   }
   const cashBefore = Object.fromEntries(players.map((p) => [p.id, p.nationalCash]));
   const ledger: Record<string, IncomeLedger> = {};
-  payTurnIncome(players, dominance, natRungs, natReachSeq, {
-    ...mods, incomeMult: (mods?.incomeMult ?? 1) * rules.incomeMult,
-    coalitionPayoutMult: (mods?.coalitionPayoutMult ?? 1) * (v3 ? 1 : rules.coalitionMult),
-    nationalBonusMult: (mods?.nationalBonusMult ?? 1) * rules.networkMult,
-  }, v3 ? { rules, twice, ledger } : undefined);
+  payTurnIncome(players, dominance, natRungs, natReachSeq, incomeModifiers(mods, rules), v3 ? { rules, twice, ledger } : undefined);
   if (v3) for (const p of active) events.push({ type: 'income', playerId: p.id, ...ledger[p.id] });
 
   const next: GameState = {

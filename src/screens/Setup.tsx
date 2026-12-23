@@ -1,14 +1,14 @@
 /** Candidate select and match setup. One screen for solo, pass and play, the Daily Race and browsing. */
-import { Emblem } from '../ui/Emblem';
+import { briefOf, favoured } from '../game/briefs';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ABILITIES, ARCHETYPES } from '../game/abilities';
+import { ABILITIES, archetypeFor } from '../game/abilities';
 import { CANDIDATES, CANDIDATE_MAP, isCandidateAvailable, type CandidateDef } from '../game/candidates';
 import { candidateForRules } from '../game/candidateRules';
 import { MASTERY_SCALE_V2, candidateAtMastery, masteryProgress } from '../game/candidateMastery';
 import { CHALLENGES } from '../game/challenges';
 import { dailyDateKey, getDailyChallengeConfig, getDailyRival, resolveDailyOpponents } from '../game/dailyChallenge';
 import type { DailyLeaderboardResult } from '../game/dailyRankings';
-import { MODIFIERS, MODIFIER_MAP, dailyModifierId } from '../game/modifiers';
+import { MODIFIERS, MODIFIER_MAP, dailyModifierId, modifierText } from '../game/modifiers';
 import { traits } from '../game/traits';
 import { personalityOf } from '../game/personalities';
 import { getDailyLeaderboardRemote, getDailyStatusRemote } from '../game/profile';
@@ -22,18 +22,22 @@ import { LockIcon } from '../components/icons';
 import { Portrait } from '../components/Portrait';
 import { Medals } from '../ui/Art';
 import { LEVEL } from '../ui/posters';
-import { inkOf } from '../ui/ink';
+import { bustOf, headOf } from '../ui/cast';
+import { inkVars, money } from '../ui/ink';
+import { GroupMap } from '../board/MapView';
 import { Pick, Screen } from '../ui/Screen';
 import { track } from '../utils/analytics';
 import { AudioManager } from '../utils/audioManager';
 import { MEDALS, getCareer, saveSetup } from '../utils/career';
-import { getDailyChallengeLocal } from '../utils/localPrefs';
+import { getDailyChallengeLocal, isHeadlinesEnabled } from '../utils/localPrefs';
 
 export type SetupKind = 'solo' | 'local' | 'daily' | 'browse';
-const TITLE: Record<SetupKind, string> = { solo: 'New campaign', local: 'Pass and play', daily: 'Daily Race: one map for everyone', browse: 'Candidates' };
+const TITLE: Record<SetupKind, string> = { solo: 'Single player', local: 'Pass and play', daily: 'Daily Race', browse: 'Candidates' };
 const TIMERS = [{ value: null, label: 'Off' }, { value: 60, label: '60s' }, { value: 90, label: '90s' }, { value: 120, label: '2m' }] as const;
 const LEVELS = MEDALS.map((m) => ({ value: m, label: LEVEL[m] }));
-const MODES: readonly { value: CampaignMode; label: string }[] = [{ value: 'quick', label: 'Quick' }, { value: 'standard', label: 'Full' }];
+const MODES: readonly { value: CampaignMode; label: string }[] = [{ value: 'quick', label: 'Quick' }, { value: 'standard', label: 'Standard' }];
+/** Measured in simulated play, so rounds only. Minutes wait for real players. */
+const LENGTH: Record<CampaignMode, string> = { quick: 'Eight rounds, then the vote. States and coalitions come quicker.', standard: 'Ends when the whole map is claimed, usually 13 to 17 rounds.' };
 const surname = (c: CandidateDef) => c.name.split(' ').slice(-1)[0];
 
 export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () => void; onShop: () => void }) {
@@ -54,7 +58,7 @@ export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () =>
   const [levels, setLevels] = useState<Record<string, BotDifficulty>>({});
   const [climate, setClimate] = useState<string>('');
   const [more, setMore] = useState(false);
-  const [full, setFull] = useState(() => window.innerHeight >= 600);
+  const [tab, setTab] = useState<'plan' | 'perks' | 'compare'>('plan');
   const [viewing, setViewing] = useState(() => {
     const want = kind === 'local' ? seats[0] : setup.candidateId;
     const c = CANDIDATE_MAP[want];
@@ -94,38 +98,53 @@ export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () =>
       return;
     }
     const modifierIds = climate ? [climate] : [];
-    if (kind === 'local') { startGame(seats.slice(0, count).map((id) => CANDIDATE_MAP[id]), setup.timer, undefined, { mode: setup.mode, modifierIds }); return; }
+    if (kind === 'local') { startGame(seats.slice(0, count).map((id) => CANDIDATE_MAP[id]), setup.timer, undefined, { mode: setup.mode, modifierIds, headlines: isHeadlinesEnabled() }); return; }
     saveSetup({ ...setup, candidateId: c.id });
-    startGame([c, ...rivals], setup.timer, Object.fromEntries(rivals.map((r) => [r.id, levels[r.id] ?? setup.difficulty])), { mode: setup.mode, modifierIds });
+    startGame([c, ...rivals], setup.timer, Object.fromEntries(rivals.map((r) => [r.id, levels[r.id] ?? setup.difficulty])), { mode: setup.mode, modifierIds, headlines: isHeadlinesEnabled() });
   }
 
-  const a = ABILITIES[c.id];
-  const levelled = candidateForRules(kind === 'daily' ? c : candidateAtMastery(c, mastery, MASTERY_SCALE_V2), 2, kind === 'daily' ? 'standard' : setup.mode);
+  const mode = kind === 'daily' ? 'standard' : setup.mode;
+  const inMatch = (x: CandidateDef, mine: boolean) => candidateForRules(mine && kind !== 'daily' ? candidateAtMastery(x, mastery, MASTERY_SCALE_V2) : x, 3, mode);
+  const levelled = inMatch(c, true);
   const t = traits(levelled);
+  const brief = briefOf(c.id);
+  const ground = favoured(levelled);
+  const other = kind === 'local' ? CANDIDATE_MAP[seats[(seat + 1) % count]] : kind === 'daily' ? getDailyRival(today) : rivals[0];
+  const canCompare = other && other.id !== c.id;
   const rank = masteryProgress(c, mastery);
   const challenge = CHALLENGES[c.id];
 
   return (
     <Screen title={TITLE[kind]} onBack={onBack} className={`su su--${kind}`}>
-      <section className="su-face" style={{ ['--ink' as string]: inkOf(c.color) }} onPointerDown={(e) => { downX.current = e.clientX; }} onPointerUp={(e) => { const d = e.clientX - downX.current; if (Math.abs(d) > 36) step(d < 0 ? 1 : -1); }}>
-        <Portrait key={c.id} className="su-portrait" src={c.portraitUrl} initials={c.portrait} name={c.name} />
+      <section className="su-face" style={inkVars(c.color)} onPointerDown={(e) => { downX.current = e.clientX; }} onPointerUp={(e) => { const d = e.clientX - downX.current; if (Math.abs(d) > 36) step(d < 0 ? 1 : -1); }}>
+        <Portrait key={c.id} className="su-portrait" src={bustOf(c.id)} initials={c.portrait} name={c.name} />
         <Medals won={career.medals[c.id] ?? []} />
       </section>
-      <section className="su-about" key={c.id}>
-        <h2>{c.name}</h2>
-        <p className="su-tag">{c.tagline.split(' — ')[0].replace(/\.$/, '')}</p>
-        <div className="su-move"><Emblem id={c.id} /><span><strong>{a.name}</strong><small>{ARCHETYPES[a.archetype].effect}</small>{full && <small className="su-counter">Beat it: {ARCHETYPES[a.archetype].counter}</small>}</span></div>
-        <ul className="su-traits">
-          {t.good.slice(0, full ? 9 : 2).map((x) => <li key={x}>{x}</li>)}
-          {t.bad.slice(0, full ? 9 : 1).map((x) => <li key={x} className="is-bad">{x}</li>)}
-          {t.bad.length === 0 && <li>No weak spots</li>}
-        </ul>
-        <button type="button" className="su-full" onClick={() => { AudioManager.play('click'); setFull(!full); }}>{full ? 'Show less' : 'Full briefing'}</button>
+      <section className="su-about">
+        <header><div><h2>{c.name}</h2><p className="su-tag">{brief.plan}</p></div>
+          <GroupMap members={ground.good} /></header>
+        <nav className="su-tabs">{([['plan', 'Strategy'], ['perks', 'Strengths'], ...(canCompare ? [['compare', `v ${surname(other)}`]] : [])] as ['plan' | 'perks' | 'compare', string][]).map(([k, l]) => <button key={k} type="button" aria-pressed={k === tab} onClick={() => { AudioManager.play('click'); setTab(k); }}>{l}</button>)}</nav>
+        <div className="su-read" key={`${c.id}${tab}`}>
+          {(tab === 'plan' || (tab === 'compare' && !canCompare)) && <>
+            <p>{brief.how}</p>
+            <p><b>Opening.</b> {brief.opening}</p>
+            <p className="su-quiet">{money(levelled.startingCash)} to start, {money(levelled.baseIncome ?? 250)} a round. The map shows the states that cost less.</p>
+          </>}
+          {tab === 'perks' && <>
+            <ul className="su-traits">
+              {t.good.map((x) => <li key={x}>{x}</li>)}
+              {t.bad.map((x) => <li key={x} className="is-bad">{x}</li>)}
+              {t.bad.length === 0 && <li>No weak ground</li>}
+            </ul>
+            <p className="su-quiet"><b>{ABILITIES[c.id].name}.</b> {archetypeFor(ABILITIES[c.id].archetype, 3).effect} Once per campaign.</p>
+          </>}
+          {tab === 'compare' && canCompare && <Compare a={levelled} b={inMatch(other, false)} />}
+        </div>
       </section>
       <div className="su-strip" ref={strip}>
         {CANDIDATES.map((x) => (
-          <button key={x.id} type="button" aria-pressed={x.id === viewing} aria-label={x.name} className={`${free(x) ? '' : 'is-locked'}${x.id === banned ? ' is-barred' : ''}`} style={{ ['--ink' as string]: inkOf(x.color) }} onClick={() => view(x.id)}>
-            <Portrait src={x.portraitUrl} initials={x.portrait} name="" />{!free(x) && <LockIcon size={14} />}{kind === 'local' && seats.slice(0, count).includes(x.id) && <b>{seats.indexOf(x.id) + 1}</b>}
+          <button key={x.id} type="button" aria-pressed={x.id === viewing} aria-label={x.name} className={`${free(x) ? '' : 'is-locked'}${x.id === banned ? ' is-barred' : ''}`} style={inkVars(x.color)} onClick={() => view(x.id)}>
+            <Portrait src={headOf(x.id)} initials={x.portrait} name="" />{!free(x) && <LockIcon size={14} />}{kind === 'local' && seats.slice(0, count).includes(x.id) && <b>{seats.indexOf(x.id) + 1}</b>}
           </button>
         ))}
       </div>
@@ -133,26 +152,28 @@ export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () =>
         <div className="su-scroll">
           {kind === 'solo' && !more && <>
             <Pick label="Length" value={setup.mode} options={MODES} onPick={(mode) => setSetup({ ...setup, mode })} />
+            <p className="su-note">{LENGTH[setup.mode]}</p>
             <Pick label="Rivals" value={setup.opponents} options={[1, 2, 3].map((n) => ({ value: n, label: String(n) }))} onPick={(opponents) => setSetup({ ...setup, opponents })} />
             <Pick label="Difficulty" value={setup.difficulty} options={LEVELS} onPick={(difficulty) => { setLevels({}); setSetup({ ...setup, difficulty }); }} />
             <button type="button" className="su-rivals" onClick={() => { AudioManager.play('click'); setSwap((swap + 1) % 6); }} aria-label={`Against ${rivals.map((r) => r.name).join(', ')}. Tap to change`}>
-              <span>{rivals.map((r) => <Portrait key={r.id} src={r.portraitUrl} initials={r.portrait} name="" />)}</span>
-              <small>{rivals.length === 1 ? `${rivals[0].name}: ${personalityOf(rivals[0].id).name}` : rivals.map(surname).join(', ')}</small><u>Swap</u>
+              <span>{rivals.map((r) => <Portrait key={r.id} src={headOf(r.id)} initials={r.portrait} name="" />)}</span>
+              <small>{rivals.length === 1 ? `${rivals[0].name}, ${personalityOf(rivals[0].id).name.toLowerCase()}` : rivals.map(surname).join(', ')}</small><u>Swap</u>
             </button>
           </>}
           {kind === 'local' && !more && <>
             <Pick label="Players" value={count} options={[2, 3, 4].map((n) => ({ value: n, label: String(n) }))} onPick={(n) => { setCount(n); setSeat(Math.min(seat, n - 1)); }} />
             <ol className="su-seats">{seats.slice(0, count).map((id, i) => (
-              <li key={i}><button type="button" aria-pressed={i === seat} onClick={() => { AudioManager.play('click'); setSeat(i); setViewing(id); }}><Portrait src={CANDIDATE_MAP[id].portraitUrl} initials="" name="" /><span>Player {i + 1}<small>{CANDIDATE_MAP[id].name}</small></span></button></li>
+              <li key={i}><button type="button" aria-pressed={i === seat} onClick={() => { AudioManager.play('click'); setSeat(i); setViewing(id); }}><Portrait src={headOf(id)} initials="" name="" /><span>Player {i + 1}<small>{CANDIDATE_MAP[id].name}</small></span></button></li>
             ))}</ol>
             <Pick label="Length" value={setup.mode} options={MODES} onPick={(mode) => setSetup({ ...setup, mode })} />
+            <p className="su-note">{LENGTH[setup.mode]}</p>
           </>}
           {more && <>
             <Pick label="Turn timer" value={setup.timer} options={TIMERS} onPick={(timer) => setSetup({ ...setup, timer })} />
             {kind === 'solo' && setup.opponents > 1 && rivals.map((r) => <Pick key={r.id} label={r.name} value={levels[r.id] ?? setup.difficulty} options={LEVELS} onPick={(d) => setLevels({ ...levels, [r.id]: d })} />)}
             <label className="su-climate"><span>Campaign climate</span>
               <select value={climate} onChange={(e) => setClimate(e.target.value)}><option value="">Normal</option>{MODIFIERS.filter((m) => m.id !== 'ground_game').map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
-              <small>{climate ? MODIFIER_MAP[climate].description : 'No special conditions'}</small></label>
+              <small>{climate ? modifierText(MODIFIER_MAP[climate], 3) : 'No special conditions'}</small></label>
           </>}
           {kind === 'daily' && <DailyBrief today={today} me={c.id} />}
           {kind === 'browse' && <div className="su-file">
@@ -172,6 +193,17 @@ export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () =>
   );
 }
 
+/** Two candidates side by side, on the numbers this match would use. */
+function Compare({ a, b }: { a: CandidateDef; b: CandidateDef }) {
+  const best = (c: CandidateDef) => traits(c).good[0] ?? 'No specialism';
+  const worst = (c: CandidateDef) => traits(c).bad[0] ?? 'No weak ground';
+  const rows: [string, string, string][] = [
+    ['Start', money(a.startingCash), money(b.startingCash)], ['Each round', money(a.baseIncome ?? 250), money(b.baseIncome ?? 250)],
+    ['Best at', best(a), best(b)], ['Weak at', worst(a), worst(b)], ['Plan', briefOf(a.id).plan, briefOf(b.id).plan],
+  ];
+  return <table className="su-vs"><thead><tr><td /><th>{surname(a)}</th><th>{surname(b)}</th></tr></thead><tbody>{rows.map(([k, x, y]) => <tr key={k}><th>{k}</th><td>{x}</td><td>{y}</td></tr>)}</tbody></table>;
+}
+
 function DailyBrief({ today, me }: { today: string; me: string }) {
   const userId = useProfile((s) => s.userId);
   const cfg = getDailyChallengeConfig(today);
@@ -189,8 +221,8 @@ function DailyBrief({ today, me }: { today: string; me: string }) {
   const field = resolveDailyOpponents(today, me);
   return (
     <div className="su-daily">
-      {twist && <div className="su-twist"><strong>{twist.name}</strong><small>{twist.description}</small></div>}
-      <ul>{field.map((o) => <li key={o.id}><Portrait src={o.portraitUrl} initials={o.portrait} name="" /><span>{o.name}<small>{o.id === rival.id ? 'Rival, double strengths' : LEVEL[cfg.difficulty]}</small></span></li>)}</ul>
+      {twist && <div className="su-twist"><strong>{twist.name}</strong><small>{modifierText(twist, 3)}</small></div>}
+      <ul>{field.map((o) => <li key={o.id}><Portrait src={headOf(o.id)} initials={o.portrait} name="" /><span>{o.name}<small>{o.id === rival.id ? 'Rival, double strengths' : LEVEL[cfg.difficulty]}</small></span></li>)}</ul>
       <p className="su-note">{status.lastPlayedDate === today ? `Today: ${status.lastEv} votes, ${status.lastWonDate === today ? 'won' : 'lost'}` : cfg.turnTimeLimit ? `${cfg.turnTimeLimit}s a turn` : 'No turn timer'}{status.streak > 0 ? ` · ${status.streak}-day streak` : ''}</p>
       {board && board.rows.length > 0 && <ol>{board.rows.slice(0, 3).map((r) => <li key={r.rank}><span>{r.rank}. {r.name}</span><b>{r.ev}</b></li>)}</ol>}
     </div>

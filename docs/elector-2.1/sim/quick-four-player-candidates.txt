@@ -1,0 +1,7 @@
+# node scripts/e2/lab3.mjs cast4 10 '{"mode":"quick"}'
+candidates x4        n=600 
+   rounds 8.0 (8-8, p10 8 p90 8) entered r6.3 limit 0% | winner: secured 8.1 none 0%, coalitions 5.2 none 1%, networks 0.1; first coal r1.6 first secure r3.5
+   income base/coal/net 53%/46%/1% netPayback 6.1 | losses/game 2.3 with money 1.8 avg $37k
+   ecoLeadWins 73% voteLeadWins 67% comeback 24% lastLead 51% margin 87.0 | undecided 19.5 support 5.3 uncalled 61.0 first270 19% tiebreak 1% clinch 0% clashes 64.1 stops 9.4
+   tooley 23%  trump 22%  harris 24%  lincoln 21%  joe_biden 24%  ronald_reagan 36%  washington 30%  starmer 18%  farage 25%  jfk 26%
+29.7s

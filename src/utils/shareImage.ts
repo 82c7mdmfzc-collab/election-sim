@@ -22,8 +22,8 @@ import {
 
 /** Footer hook generated from the final result. */
 export function shareLine(winnerName: string | null, ev: number): string {
-  if (!winnerName) return 'A Deadlocked Election — nobody reached 270.';
-  return `${winnerName} swept to ${ev} electoral votes. Think you can do better?`;
+  if (!winnerName) return 'Nobody reached 270.';
+  return `${winnerName} won with ${ev} electoral votes.`;
 }
 
 export interface DramaticInput {
@@ -38,12 +38,12 @@ export interface DramaticInput {
 
 /** A punchy one-liner for the share card, derived from the final standings. Pure + testable. */
 export function dramaticEvent({ winnerName, secured, coalitions, biggestClashState }: DramaticInput): string {
-  if (!winnerName) return 'No majority — Deadlocked Election';
+  if (!winnerName) return 'No majority';
   const parts: string[] = [];
-  if (secured > 0) parts.push(`🔒 ${secured} ${secured === 1 ? 'state' : 'states'} called`);
-  if (coalitions > 0) parts.push(`🏛 ${coalitions} ${coalitions === 1 ? 'coalition' : 'coalitions'}`);
-  if (biggestClashState) parts.push(`⚔ ${biggestClashState} collision`);
-  return parts.length ? parts.join(' · ') : 'Wire-to-wire to 270';
+  if (secured > 0) parts.push(`${secured} ${secured === 1 ? 'state' : 'states'} secured`);
+  if (coalitions > 0) parts.push(`${coalitions} ${coalitions === 1 ? 'coalition' : 'coalitions'}`);
+  if (biggestClashState) parts.push(`${biggestClashState} collision`);
+  return parts.length ? parts.join(', ') : 'No state was safe';
 }
 
 /** Pixel dimensions for a card variant (feed straight into svgToPngBlob). */

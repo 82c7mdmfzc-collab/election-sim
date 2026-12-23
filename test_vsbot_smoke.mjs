@@ -15,7 +15,7 @@ try {
   await page.goto(url, { waitUntil: 'networkidle2' });
   await page.click('.landing__guest');
   await page.waitForSelector('.hm-main', { visible: true });
-  await page.locator('button::-p-text(New campaign)').click();
+  await page.locator('button::-p-text(Single player)').click();
   await page.waitForSelector('.su-match', { visible: true });
   await page.locator('.su-match .btn--main::-p-text(Start)').click();
   await page.waitForSelector('.vs', { visible: true });
@@ -29,7 +29,7 @@ try {
     await page.waitForSelector('.act--one:not([disabled])', { visible: true });
     await page.click('.act--one');
     await page.click('.rl-x');
-    await page.waitForSelector('.plan', { visible: true });
+    await page.waitForSelector('.plan-row', { visible: true });
   }
   const planned = await page.$$eval('.plan-row', (rows) => rows.length);
   if (planned !== 2) throw new Error(`expected 2 planned moves, found ${planned}`);
@@ -37,6 +37,10 @@ try {
   await page.click('.commit');
   await page.waitForSelector('.commit.is-asking', { visible: true });
   if (await page.$('.rc')) throw new Error('committed without the unspent-cash confirmation');
+  // An accidental double tap must not answer the question.
+  await page.click('.commit.is-asking');
+  if (!(await page.$('.commit.is-asking')) || await page.$('.rc')) throw new Error('a double tap ended the turn');
+  await new Promise((r) => setTimeout(r, 450));
   await page.click('.commit.is-asking');
   await page.waitForSelector('.rc', { visible: true, timeout: 15000 });
   await page.click('.rc');
@@ -45,7 +49,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('.rc') && document.querySelector('.commit'), { timeout: 8000 });
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('election-sim-storage-v5')).state);
   if (saved.turn !== 2 || saved.phase !== 'PLANNING') throw new Error(`expected round 2 planning, got ${saved.phase} ${saved.turn}`);
-  if (saved.rulesVersion !== 2) throw new Error('campaign is not on Rules 2.0');
+  if (saved.rulesVersion !== 3) throw new Error('campaign is not on Rules 3');
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('SMOKE PASS: guest → home → setup → invest on the map → confirm → recap → round 2');
 } finally {

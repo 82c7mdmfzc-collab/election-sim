@@ -1,5 +1,6 @@
 /** A candidate's file: ability, strengths, weak spots, mastery, and one action supplied by the caller. */
-import { Emblem } from '../ui/Emblem';
+import { bustOf } from '../ui/cast';
+import { briefOf } from '../game/briefs';
 import { ABILITIES, ARCHETYPES } from '../game/abilities';
 import type { CandidateDef } from '../game/candidates';
 import { candidateForRules } from '../game/candidateRules';
@@ -10,7 +11,6 @@ import { inkOf } from '../ui/ink';
 import { AudioManager } from '../utils/audioManager';
 import { Modal } from './ui/Modal';
 import { useModalClose } from './ui/modalCloseContext';
-import { Portrait } from './Portrait';
 import { CloseIcon } from './icons';
 
 interface Props {
@@ -56,13 +56,15 @@ function File({ candidate: c, actionLabel, actionDisabled, onAction, onClose, su
   const a = ABILITIES[c.id];
   return (
     <div className="cs" style={{ ['--ink' as string]: inkOf(c.color) }}>
-      <Portrait className="cs-face" src={c.portraitUrl} initials={c.portrait} name={c.name} />
+      <img className="cs-face" src={bustOf(c.id)} alt={c.name} />
       <div className="cs-body">
         <div className="cs-top"><h2>{c.name}</h2><button type="button" className="howto__close" onClick={() => { AudioManager.play('quit'); requestClose(onClose); }} aria-label="Close"><CloseIcon size={18} /></button></div>
         <div className="cs-info">
-        <p className="su-tag">{c.tagline.split(' — ')[0].replace(/\.$/, '')}</p>
-        <div className="su-move"><Emblem id={c.id} /><span><strong>{a.name}</strong><small>{ARCHETYPES[a.archetype].effect}</small></span></div>
+        <p className="su-tag">{briefOf(c.id).plan}</p>
+        <p>{briefOf(c.id).how}</p>
         <ul className="su-traits">{t.good.map((x) => <li key={x}>{x}</li>)}{t.bad.map((x) => <li key={x} className="is-bad">{x}</li>)}{t.bad.length === 0 && <li>No weak spots</li>}</ul>
+        <p><b>Opening.</b> {briefOf(c.id).opening}</p>
+        <p className="su-quiet"><b>{a.name}.</b> Once a campaign: {ARCHETYPES[a.archetype].effect}</p>
         <p className="cs-next">Mastery level {rank.level}. {gains.length > 0 ? <>Next level: <b>{gains.slice(0, 2).join(', ')}</b>{gains.length > 2 && ` and ${gains.length - 2} more`}</> : 'Highest level reached.'}</p>
         </div>
         <div className="cs-acts">
