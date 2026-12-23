@@ -1,63 +1,28 @@
 /**
- * HandoffCurtain — the blind pass-and-play interstitial.
- *
- * Because allocations are simultaneous and hidden, when the device passes to the
- * next player we drop an opaque curtain. The previous player's pending is already
- * scrubbed from the board (every pending visual reads ONLY the active player's
- * pending), so the curtain enforces the physical hand-off: the new player taps
- * "I'm ready" to reveal their clean board.
+ * Pass-and-play curtain: an opaque screen between secret plans. The timer is held
+ * until the next player taps (the ack key is shared with useTurnTimer).
  */
-
+import { CANDIDATE_MAP } from '../game/candidates';
 import { useGameStore, useHandoffAckKey, usePlayerColors } from '../game/store';
-import { tipsFor } from '../game/tips';
-import { RotatingTip } from './RotatingTip';
+import { inkOf } from '../ui/ink';
+import { Portrait } from './Portrait';
 
 export function HandoffCurtain() {
   const phase = useGameStore((s) => s.phase);
   const turn = useGameStore((s) => s.turn);
-  const activeIndex = useGameStore((s) => s.activePlayerIndex);
+  const index = useGameStore((s) => s.activePlayerIndex);
   const players = useGameStore((s) => s.players);
+  const single = useGameStore((s) => s.multiplayerMode === 'single');
+  const acknowledge = useGameStore((s) => s.acknowledgeHandoff);
   const ackKey = useHandoffAckKey();
-  const acknowledgeHandoff = useGameStore((s) => s.acknowledgeHandoff);
   const colors = usePlayerColors();
-
-  const active = players.filter((p) => !p.eliminated);
-  const activePlayer = active[activeIndex];
-  const key = `${turn}:${activeIndex}`;
-
-  const multiplayerMode = useGameStore((s) => s.multiplayerMode);
-
-  // First player of each turn (index 0) doesn't need a curtain — the public
-  // resolution board was already visible to everyone. The `${turn}:${index}` key
-  // is unique per turn, so a stale acknowledgement never matches the next turn.
-  // The ack key is shared with useTurnTimer: while the curtain is up the timer
-  // is paused, and acknowledging re-arms a fresh full-duration deadline.
-  // In online mode all players allocate simultaneously — no curtain is ever needed.
-  const needCurtain =
-    phase === 'PLANNING' &&
-    multiplayerMode === 'single' &&
-    activeIndex > 0 &&
-    !activePlayer?.isBot && // AI seats play automatically — no pass-and-play screen
-    ackKey !== key;
-
-  if (!needCurtain || !activePlayer) return null;
-
+  const next = players.filter((p) => !p.eliminated)[index];
+  // Nobody has planned yet when the first seat starts, so there is nothing to hide.
+  if (phase !== 'PLANNING' || !single || index === 0 || !next || next.isBot || ackKey === `${turn}:${index}`) return null;
   return (
-    <div className="handoff" style={{ ['--p-color' as string]: colors[activePlayer.id]?.hex }}>
-      <div className="handoff__panel">
-        <span className="handoff__icon" aria-hidden>▊ ▊ ▊</span>
-        <div className="handoff__pass">Handoff — pass device to</div>
-        <div className="handoff__name">{activePlayer.name}</div>
-        <div className="handoff__note">Allocations are blind. Don&apos;t let the previous player see.</div>
-        <button type="button" className="handoff__btn" onClick={() => acknowledgeHandoff()}>
-          Ready to Play →
-        </button>
-        <RotatingTip
-          tips={tipsFor('tempo', 'clash', 'economy')}
-          label="While you wait"
-          className="handoff__tip"
-        />
-      </div>
+    <div className="handoff" style={{ ['--ink' as string]: inkOf(colors[next.id]?.id ?? 'blue') }}>
+      <Portrait src={CANDIDATE_MAP[next.candidateId]?.portraitUrl ?? ''} initials={next.name.slice(0, 2)} name="" />
+      <div><span>Pass the device to</span><h2>{next.name}</h2><button type="button" className="btn btn--main handoff__btn" onClick={() => acknowledge()}>I have it</button></div>
     </div>
   );
 }

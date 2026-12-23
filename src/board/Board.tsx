@@ -6,14 +6,40 @@ import type { TurnTimerState } from '../game/useTurnTimer';
 import { AudioManager } from '../utils/audioManager';
 import { haptic } from '../utils/haptics';
 import { notifyInfo } from '../utils/toast';
+import type { PendingPurchase } from '../game/types';
 import { MapView } from './MapView';
+import { RecapRail, useRecap } from './Recap';
+import { GuideCard, useGuide } from './Guide';
 import { RaceBar } from './RaceBar';
 import { Rail, reasonText, type MenuActions, type RailView } from './Rail';
 import { useCanPlan, useHeadlines, usePlan, useTiles, useViewer } from './useBoard';
 
 const HOME: RailView = { kind: 'plan' };
 
-export function Board({ timer, menu }: { timer: TurnTimerState; menu: MenuActions }) {
+/** Results of the round that just resolved, on the same map. */
+function RecapBoard({ menu }: { menu: MenuActions }) {
+  const me = useViewer();
+  const live = useTiles(NO_PLAN, null);
+  const recap = useRecap(me, live);
+  const confirm = useGameStore((s) => s.confirmResolution);
+  const guest = useGameStore((s) => s.multiplayerMode === 'online' && s.localPlayerId !== s.hostPlayerId);
+  return (
+    <div className="bd bd--recap" onClick={recap.done ? undefined : recap.skip}>
+      <RaceBar me={me.id} onPlayer={() => {}} onMenu={menu.onHome} />
+      <main className="bd-map"><MapView tiles={recap.tiles} /></main>
+      <RecapRail me={me} {...recap} waiting={guest} onNext={() => { AudioManager.play('click'); confirm(); }} />
+    </div>
+  );
+}
+const NO_PLAN: PendingPurchase[] = [];
+
+export function Board(props: { timer: TurnTimerState; menu: MenuActions }) {
+  const phase = useGameStore((s) => s.phase);
+  const turn = useGameStore((s) => s.turn);
+  return phase === 'RESOLUTION' ? <RecapBoard key={turn} menu={props.menu} /> : <PlanBoard {...props} />;
+}
+
+function PlanBoard({ timer, menu }: { timer: TurnTimerState; menu: MenuActions }) {
   const me = useViewer();
   const plan = usePlan(me.id);
   const can = useCanPlan();
@@ -26,9 +52,12 @@ export function Board({ timer, menu }: { timer: TurnTimerState; menu: MenuAction
   if (seat !== `${turn}${me.id}`) { setSeat(`${turn}${me.id}`); setView(HOME); }
 
   const group = view.kind === 'coalitions' ? view.id : undefined;
+  const { tip, close: closeTips } = useGuide(me.id, view);
   const highlight = useMemo(() => (group ? new Set(STATE_GROUP_MAP[group]?.members) : null), [group]);
   const news = now ?? next;
-  const tiles = useTiles(plan, highlight, news);
+  const board = useTiles(plan, highlight, news);
+  const point = tip?.states?.[0];
+  const tiles = useMemo(() => (point ? { ...board, [point]: { ...board[point], news: true } } : board), [board, point]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setView(HOME); };
@@ -49,10 +78,11 @@ export function Board({ timer, menu }: { timer: TurnTimerState; menu: MenuAction
   }
 
   return (
-    <div className={`bd${can ? '' : ' is-locked'}${view.kind === 'ability' ? ' is-aiming' : ''}`}>
+    <div className={`bd${can ? '' : ' is-locked'}${view.kind === 'ability' ? ' is-aiming' : ''}`} data-guide={tip?.id}>
       <RaceBar me={me.id} onPlayer={(id) => { AudioManager.play('click'); setView({ kind: 'player', id }); }} onMenu={() => { AudioManager.play('click'); setView(view.kind === 'menu' ? HOME : { kind: 'menu' }); }} />
       <main className="bd-map">
         <MapView tiles={tiles} selected={view.kind === 'state' ? view.id : null} onSelect={tap} />
+        {tip && <GuideCard tip={tip} onClose={closeTips} />}
       </main>
       <Rail me={me} view={view} setView={(v) => { if (v.kind !== 'plan') AudioManager.play('click'); setView(v); }} timer={timer} menu={menu} news={news} live={!!now} />
     </div>
