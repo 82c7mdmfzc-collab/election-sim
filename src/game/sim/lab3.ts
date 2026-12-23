@@ -43,7 +43,7 @@ const without = (p: Partial<SkillV3>): LabStrategy => bot({ ...SKILL_V3.hard, ..
 const S: Record<string, LabStrategy> = {
   easy: bot('easy'), medium: bot('medium'), hard: bot('hard'), impossible: bot('impossible'),
   noCoalition: without({ coalition: 0, disrupt: 0 }), noNetwork: without({ networks: 0 }), noAbility: without({ ability: false }),
-  noTiming: without({ timing: 0 }), noDisrupt: without({ disrupt: 0 }), ...DEV3, ...HELD3,
+  noTiming: without({ timing: 0 }), noDisrupt: without({ disrupt: 0 }), noDodge: without({ dodge: 0 }), mediumDodge: without({ dodge: 0.3 }), calm: without({ noise: 0.7 }), seesAll: without({ threat: 0.7 }), softSecure: without({ secure: 0.85 }), halfNet: without({ networks: 0.55 }), ...DEV3, ...HELD3,
 };
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 

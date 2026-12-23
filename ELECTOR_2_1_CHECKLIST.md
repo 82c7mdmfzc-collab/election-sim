@@ -14,9 +14,11 @@ All work is local on `elector-2.1`. No push, merge, deploy, upload or remote mig
 - [x] Baseline checks before any change
 - [x] Rules V3 in the engine
 - [x] V3 bots and simulator
-- [ ] Rules V3 unit tests
-- [ ] Balance report, including Quick difficulty spread (Hard beat Medium only 53%)
-- [ ] Store wiring and final-round concealment
+- [x] Rules V3 unit tests (24)
+- [x] Quick difficulty spread fixed (Hard beats Medium 75%)
+- [ ] Final held-out simulations and balance report. Known concern: four-player candidate spread 16-39%
+- [x] Store wiring: final round goes straight to the count
+- [ ] Concealment in every screen
 - [ ] Design system and prototype
 - [ ] Board, election night, results
 - [ ] Remaining screens, onboarding

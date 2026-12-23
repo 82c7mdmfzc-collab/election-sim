@@ -43,6 +43,10 @@ const ALLOWED_ORIGINS = new Set<string>([
   'https://tauri.localhost',
   'http://tauri.localhost',
 ]);
+// The election call is drawn here, once per round, from the platform's secure source.
+// It is never derived from anything a client can see, and the compare-and-set on the
+// phase below means a repeated request cannot draw again.
+const secureRandom = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32;
 const FALLBACK_ORIGIN = 'https://playelector.com';
 
 function corsFor(req: Request): Record<string, string> {
@@ -151,7 +155,7 @@ Deno.serve(async (req: Request) => {
       const crazy = row.crazy_mode === true && isCrazyModeAvailable(Date.now());
       const modifierIds = crazy
         ? rollModifierIds(2, [], Math.random)
-        : (next.rulesVersion !== 2 && rollHitsChance(Math.random) ? rollModifierIds(1, [], Math.random) : []);
+        : ((next.rulesVersion ?? 1) === 1 && rollHitsChance(Math.random) ? rollModifierIds(1, [], Math.random) : []);
       applyRolledModifiers(next, modifierIds);
 
       const { data: updated, error: updErr } = await admin
@@ -205,7 +209,7 @@ Deno.serve(async (req: Request) => {
       const required = REQUIRED_PHASE[act];
       if (remote.phase !== required) return json({ skipped: 'phase mismatch' }, 200, cors);
 
-      const next = advanceLobbyPhase(remote, act, Date.now());
+      const next = advanceLobbyPhase(remote, act, Date.now(), secureRandom);
       if (!next) return json({ skipped: 'no-op' }, 200, cors);
 
       // Compare-and-set on the expected phase so duplicate calls no-op.

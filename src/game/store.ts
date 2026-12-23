@@ -6,6 +6,8 @@
  *   RESOLUTION → (confirmResolution) → PLANNING [or ELECTION]
  *   ELECTION → (resolveElection) → PLANNING [or ELECTION_TALLY]
  *   ELECTION_TALLY → (completeTally) → GAME_OVER
+ *   Rules 3: the final campaigning round goes straight from PLANNING to ELECTION, so
+ *   no recap or finished board is ever shown before the count.
  *
  * Hot-seat mode (multiplayerMode='single'):
  *   activePlayerIndex walks the player list. HandoffCurtain enforces turn privacy.
@@ -32,7 +34,7 @@ import {
 import { electionPreview, hashSeed } from './campaign';
 import { candidateForRules } from './candidateRules';
 import { buildPlan, quoteMove } from './plan';
-import { stampRules, type CampaignMode } from './rules';
+import { rulesFor, stampRules, supportsRules, type CampaignMode } from './rules';
 import { createInitialGameState, createInitialGameStateFromPlayers, ALL_STATES } from './statesData';
 import { STATE_GROUPS } from './config';
 import { dailyDateKey, getDailyChallengeConfig, resolveDailyOpponents } from './dailyChallenge';
@@ -77,6 +79,8 @@ export interface StartOptions {
   mode?: CampaignMode;
   /** Fixes headlines, bots and tiebreaks (Daily Race: the same for everyone). */
   seed?: string;
+  /** Announced twists. Off unless the player asks for them. */
+  headlines?: boolean;
   /** Ignore mastery so every player has the same candidate (Daily Race). */
   standardStats?: boolean;
 }
@@ -114,6 +118,9 @@ interface GameStore extends GameState {
    * offers an explicit Resume. Set true by startGame/resumeGame.
    */
   viewingGame: boolean;
+
+  /** An online match uses rules this build does not know: the player must update. Never persisted. */
+  updateRequired: boolean;
 
   /** Unique id for the current game, set at start. Keys the once-per-game reward. */
   gameId: string | null;
@@ -235,6 +242,7 @@ function emptySubmitted(players: PlayerState[]): Record<string, boolean> {
 /** Optional match fields a merge-style `set` would otherwise carry into the next match. */
 const CLEAR_V2 = {
   rulesVersion: undefined, mode: undefined, matchSeed: undefined, extraRounds: undefined, calledStates: undefined,
+  electionSeed: undefined, headlines: undefined,
   abilityUsed: undefined, evReached: undefined, modifiers: undefined, activeModifierIds: undefined, history: undefined,
 } satisfies Partial<GameState>;
 
@@ -334,6 +342,11 @@ function recordForfeitLoss(s: GameStore): void {
   });
 }
 
+/** Rules 3: this planning round is the last one, so its result is settled by the count. */
+function finalRound(state: GameState): boolean {
+  return state.electionScheduled && rulesFor(state).version === 3;
+}
+
 function rollScheduledElectionForTurn<T extends GameState>(state: T, turn = state.turn): boolean {
   return rollElection({ ...state, turn });
 }
@@ -407,6 +420,7 @@ export const useGameStore = create<GameStore>()(
         dailyChallengeDate: null,
         isOpeningCampaign: false,
         viewingGame: false,
+        updateRequired: false,
         gameId: null,
         multiplayerMode: 'single',
         localPlayerId: null,
@@ -424,13 +438,16 @@ export const useGameStore = create<GameStore>()(
           clearSession();
           const mastery = useProfile.getState().profile.candidateMastery;
           const leveledChosen = chosen.map((candidate) => {
-            const base = candidateForRules(candidate, 2, opts?.mode);
+            const base = candidateForRules(candidate, 3, opts?.mode);
             return botSeats?.[candidate.id] || opts?.standardStats ? base : candidateAtMastery(base, mastery, MASTERY_SCALE_V2);
           });
           const gameId = newGameId();
-          const fresh = stampRules(createInitialGameState(leveledChosen), opts?.mode ?? 'standard', hashSeed(opts?.seed ?? gameId));
-          // Rules 2.0 varies matches through announced headlines, so a whole-match
-          // modifier is only used when the caller asks for one (Daily Race).
+          const fresh = stampRules(createInitialGameState(leveledChosen), opts?.mode ?? 'standard', hashSeed(opts?.seed ?? gameId), 3);
+          // Fixes when the election is called, so reloading cannot redraw it. The Daily
+          // Race uses its date: everyone faces the same draw. Bots are never shown it.
+          fresh.electionSeed = opts?.seed ? hashSeed(`${opts.seed}:call`) : Math.floor(Math.random() * 2 ** 32);
+          if (opts?.headlines) fresh.headlines = true;
+          // A whole-match modifier is only used when the caller asks for one (Daily Race).
           const modifierIds = opts?.modifierIds ?? [];
           applyRolledModifiers(fresh, modifierIds);
           // Tag computer-controlled seats (Solo). Player ids equal candidate ids
@@ -499,7 +516,7 @@ export const useGameStore = create<GameStore>()(
           const human = CANDIDATE_MAP.tooley;
           const opponent = CANDIDATE_MAP.trump;
           // No modifier on the guided first mission — keep onboarding clean.
-          get().startGame([human, opponent], null, { [opponent.id]: 'easy' }, { mode: 'quick' });
+          get().startGame([human, opponent], null, { [opponent.id]: 'easy' }, { mode: 'standard' });
           track('first_mission_started', { candidate_id: human.id, opponent_id: opponent.id });
           set({ isOpeningCampaign: true });
         },
@@ -695,9 +712,12 @@ export const useGameStore = create<GameStore>()(
             }))
           );
           const { state: newState, report } = resolveTurn(snap, snap.pendingByPlayer);
+          // Rules 3: after the final campaigning round comes the count, not a recap.
+          const night = finalRound(snap);
           set({
             ...newState,
-            phase: 'RESOLUTION',
+            phase: night ? 'ELECTION' : 'RESOLUTION',
+            ...(night ? { electionResult: electionPreview(newState), electionScheduled: false } : {}),
             activePlayerIndex: 0,
             pendingByPlayer: emptyPending(newState.players),
             workingCash: buildWorkingCash(newState.players),
@@ -958,6 +978,8 @@ export const useGameStore = create<GameStore>()(
         },
 
         syncFromPayload(payload) {
+          // A room running rules this build does not know must not be guessed at.
+          if (!supportsRules(payload.rulesVersion)) { set({ updateRequired: true }); return; }
           // Defense-in-depth: turn numbers never legitimately decrease, so reject
           // any payload that tries to roll the game backward (a stale Realtime
           // event, or a tampered write). Phase transitions keep the same turn, so
@@ -997,6 +1019,8 @@ export const useGameStore = create<GameStore>()(
             rulesVersion: payload.rulesVersion,
             mode: payload.mode,
             matchSeed: payload.matchSeed,
+            electionSeed: undefined, // the server draws the call; nobody is sent it
+            headlines: payload.headlines,
             extraRounds: payload.extraRounds,
             calledStates: payload.calledStates,
             abilityUsed: payload.abilityUsed,
@@ -1136,6 +1160,7 @@ export const useGameStore = create<GameStore>()(
               k !== 'versusPending' &&
               k !== 'modifierRevealPending' &&
               k !== 'viewingGame' &&
+              k !== 'updateRequired' &&
               // Online phase is restored from the server after session validation.
               (k !== 'phase' || state.multiplayerMode === 'single') &&
               k !== 'localPlayerId' &&
@@ -1144,6 +1169,13 @@ export const useGameStore = create<GameStore>()(
               k !== 'submittedPlayers',
           ),
         ) as Partial<GameStore>,
+      // A save written by a newer build is set aside, not opened under the wrong rules.
+      merge: (saved, current) => {
+        const save = (saved ?? {}) as Partial<GameStore>;
+        if (supportsRules(save.rulesVersion)) return { ...current, ...save };
+        try { localStorage.setItem('election-sim-storage-newer', JSON.stringify(save)); } catch { /* full or blocked */ }
+        return current;
+      },
     },
   ),
 );

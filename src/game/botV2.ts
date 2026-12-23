@@ -27,13 +27,15 @@ export type BotView = GameState & { readonly [hidden]: true };
 const PUBLIC_KEYS = [
   'turn', 'seqCounter', 'players', 'rungs', 'natRungs', 'reachSeq', 'natReachSeq', 'securedBy', 'natSecuredBy',
   'stateGroupDominance', 'hungColleges', 'electionScheduled', 'modifiers', 'activeModifierIds', 'rulesVersion', 'mode',
-  'matchSeed', 'extraRounds', 'calledStates', 'abilityUsed', 'evReached', 'rulesOverride',
+  'matchSeed', 'extraRounds', 'calledStates', 'abilityUsed', 'evReached', 'rulesOverride', 'headlines',
 ] as const satisfies readonly (keyof GameState)[];
 
 /** Copy only public fields: pending purchases and working cash never get through. */
 export function toBotView(state: GameState): BotView {
   const view: Record<string, unknown> = {};
   for (const k of PUBLIC_KEYS) if (state[k] !== undefined) view[k] = state[k];
+  // Rules 3: the seed only matters for announced headlines, so it is withheld without them.
+  if (state.rulesVersion === 3 && !state.headlines) delete view.matchSeed;
   return view as unknown as BotView;
 }
 

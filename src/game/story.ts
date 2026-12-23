@@ -2,7 +2,7 @@
  * story.ts: turns engine results into what the player should be told, in order
  * (pure, testable). Used by the round recap, election night and the results page.
  */
-import { minRungsForDominance } from './config';
+import { holdAt } from './rules';
 import { ALL_STATES, STATE_MAP } from './statesData';
 import type { CountStage, ElectoralResult, GameState, PlayerId, RoundRecord, StateId, TurnEvent, TurnReport } from './types';
 
@@ -12,7 +12,7 @@ export type Beat =
   | { kind: 'blocked'; playerId: PlayerId; byId: PlayerId; states: StateId[] }
   | { kind: 'flip'; playerId: PlayerId; states: StateId[]; ev: number; from: Record<StateId, PlayerId | null> }
   | { kind: 'secure'; playerId: PlayerId; states: StateId[]; networks: string[] }
-  | { kind: 'coalition'; playerId: PlayerId | null; lostBy: PlayerId | null; groups: string[] }
+  | { kind: 'coalition'; playerId: PlayerId | null; lostBy: PlayerId | null; groups: string[]; /** Rules 3, from the round's own events ($1k). */ forfeited?: number; lostPay?: number; newPay?: number }
   | { kind: 'headline'; playerId: PlayerId; states: StateId[]; amount: number };
 
 export const MAX_BEATS = 5;
@@ -78,9 +78,14 @@ export function roundBeats(report: TurnReport, me: PlayerId | null): Beat[] {
     const k = `${e.to}:${e.from}`;
     const b = groups.get(k) ?? { kind: 'coalition', playerId: e.to, lostBy: e.from, groups: [] };
     b.groups.push(e.groupId);
+    if (e.forfeited != null) {
+      b.forfeited = (b.forfeited ?? 0) + e.forfeited;
+      b.lostPay = (b.lostPay ?? 0) + (e.lostPay ?? 0);
+      b.newPay = (b.newPay ?? 0) + (e.newPay ?? 0);
+    }
     groups.set(k, b);
   }
-  for (const b of groups.values()) beats.push({ beat: b, weight: (b.playerId === me || b.lostBy === me ? 58 : 24) + b.groups.length * 4 });
+  for (const b of groups.values()) beats.push({ beat: b, weight: (b.playerId === me || b.lostBy === me ? 58 : 24) + b.groups.length * 4 + (b.lostBy === me && b.forfeited ? 25 : 0) });
   for (const e of events) if (e.type === 'headline') beats.push({ beat: { kind: 'headline', playerId: e.playerId, states: [e.targetId], amount: e.amount }, weight: 40 });
 
   const keep = new Set([...beats].sort((a, b) => b.weight - a.weight).slice(0, MAX_BEATS));
@@ -224,4 +229,4 @@ export function lessons(state: GameState, result: ElectoralResult, me: PlayerId)
   return out.slice(0, 3);
 }
 
-export const isCarried = (state: Pick<GameState, 'rungs'>, id: StateId, p: PlayerId) => (state.rungs[id]?.[p] ?? 0) >= minRungsForDominance(id, STATE_MAP[id].electoralVotes);
+export const isCarried = (state: Pick<GameState, 'rungs' | 'rulesVersion' | 'mode' | 'rulesOverride' | 'headlines'>, id: StateId, p: PlayerId) => (state.rungs[id]?.[p] ?? 0) >= holdAt(state, STATE_MAP[id]);

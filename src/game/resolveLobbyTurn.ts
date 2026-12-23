@@ -14,7 +14,8 @@
 
 import { resolveTurn } from './engine';
 import { sanitizePendingSubmissions } from './lobbySecurity';
-import { planBot } from './campaign';
+import { electionPreview, planBot } from './campaign';
+import { rulesFor } from './rules';
 import type { LobbyGameState, RoundPurchase } from './types';
 
 export interface ResolveOutcome {
@@ -59,11 +60,14 @@ export function resolveLobbyTurn(
 
   const { state: newState, report } = resolveTurn(remote, pendingSubmissions);
 
+  // Rules 3: the final campaigning round is followed by the count, never a recap.
+  const night = remote.electionScheduled && rulesFor(remote).version === 3;
   const resolved: LobbyGameState = {
     ...newState,
-    phase: 'RESOLUTION',
+    phase: night ? 'ELECTION' : 'RESOLUTION',
+    ...(night ? { electionScheduled: false } : {}),
     activePlayerIndex: 0,
-    electionResult: null,
+    electionResult: night ? electionPreview(newState) : null,
     lastIncome: report.incomeByPlayer,
     lastTurnReport: report,
     lastRoundPurchases,

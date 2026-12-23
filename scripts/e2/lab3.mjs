@@ -29,10 +29,11 @@ if (!isMainThread) {
     round: () => dev.flatMap((a, i) => dev.slice(i + 1).map((b) => job(`${a} v ${b}`, [a, b], games, { seedBase: 3e6, group: 'field' }))),
     heldbots: () => cross(['medium', 'hard'], held, 7e8),
     heldfield: () => held.flatMap((a, i) => held.slice(i + 1).map((b) => job(`${a} v ${b}`, [a, b], games, { seedBase: 8e8 }))),
-    parts: () => ['noCoalition', 'noNetwork', 'noAbility', 'noTiming', 'noDisrupt'].map((x) => job(`${x} v hard`, [x, 'hard'])),
+    parts: () => ['noCoalition', 'noNetwork', 'noAbility', 'noTiming', 'noDisrupt', 'noDodge', 'mediumDodge', 'calm', 'seesAll', 'softSecure', 'halfNet'].map((x) => job(`${x} v hard`, [x, 'hard'])),
     stall4: () => [job('4 stallers', Array(4).fill('stall')), job('3 stallers + hard', ['stall', 'stall', 'stall', 'hard']), job('2 stallers', ['stall', 'stall']), job('stall v hard', ['stall', 'hard']), job('4 fortresses', Array(4).fill('fortress')), job('bargain x4', Array(4).fill('bargain')), job('rush + 3 hard', ['rush', 'hard', 'hard', 'hard'])],
     cast: () => candidates.flatMap((a, i) => candidates.slice(i + 1).flatMap((b, j) => (base.skills ?? ['medium', 'hard']).map((k) => job(`candidates ${k}`, [`${k}:${a}`, `${k}:${b}`], games, { cast: [a, b], seedBase: 4e6 + i * 1000 + j * 31000 })))),
-    cast4: () => candidates.map((_, i) => job('candidates x4', [0, 1, 2, 3].map((k) => `hard:${candidates[(i + k * 3) % 10]}`), games, { cast: [0, 1, 2, 3].map((k) => candidates[(i + k * 3) % 10]), seedBase: 5e6 + i * 999 })),
+    // Random tables: every candidate meets every mix of rivals.
+    cast4: () => Array.from({ length: 60 }, (_, i) => { const r = (k) => { const x = Math.sin(i * 97.3 + k * 41.7) * 1e4; return x - Math.floor(x); }; const four = candidates.map((c, k) => [r(k), c]).sort((x, y) => x[0] - y[0]).slice(0, 4).map((x) => x[1]); return job('candidates x4', four.map((c) => `hard:${c}`), games, { cast: four, seedBase: 5e6 + i * 999 }); }),
     seats: () => [2, 3, 4].map((n) => mirror('hard', n)),
   };
   const n = Math.max(1, availableParallelism() - 1);
@@ -54,14 +55,14 @@ if (!isMainThread) {
   const f1 = (a) => mean(a).toFixed(1); const rate = (a, f) => pct(mean(a.map((r) => +f(r)))); const some = (a, f) => { const x = a.map(f).filter((v) => v != null); return x.length ? pct(mean(x.map(Number))) : '-'; };
   if (name === 'tune') {
     // Nudge each candidate's income toward an even record. Tuning seeds only.
-    const steps = base.steps ?? 5; delete base.steps;
+    const steps = base.steps ?? 5; delete base.steps; const size = base.step; 
     let incomes = base.incomes ?? Object.fromEntries(candidates.map((c) => [c, 250]));
     for (let i = 0; i < steps; i++) {
       const out = await run(PLANS.cast().map((j) => ({ ...j, incomes, seedBase: j.seedBase + i * 77 })));
       const won = {}; const played = {};
       for (const s of out) for (const r of s.results) { for (const c of r.cands) played[c] = (played[c] ?? 0) + 1; won[r.cand] = (won[r.cand] ?? 0) + 1; }
       console.log(i, candidates.map((c) => `${c} ${incomes[c]}:${pct((won[c] ?? 0) / played[c])}`).join('  '));
-      const step = 110 * Math.pow(0.75, i);
+      const step = (size ?? 110) * Math.pow(0.75, i);
       incomes = Object.fromEntries(candidates.map((c) => [c, Math.round(incomes[c] + step * (0.5 - (won[c] ?? 0) / played[c]))]));
     }
     console.log(JSON.stringify(incomes)); process.exit(0);
