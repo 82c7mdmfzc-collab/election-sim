@@ -16,7 +16,7 @@ import { useGuide } from './useGuide';
 import { RaceBar } from './RaceBar';
 import { reasonText } from './reasons';
 import { Rail, type MenuActions, type RailView } from './Rail';
-import { useCanPlan, useHeadlines, usePlan, useTiles, useViewer } from './useBoard';
+import { useCanPlan, useFunds, useHeadlines, usePlan, useTiles, useViewer } from './useBoard';
 
 const HOME: RailView = { kind: 'plan' };
 
@@ -56,7 +56,7 @@ function PlanBoard({ timer, menu }: { timer: TurnTimerState; menu: MenuActions }
   if (seat !== `${turn}${me.id}`) { setSeat(`${turn}${me.id}`); setView(HOME); }
 
   const group = view.kind === 'coalitions' ? view.id : undefined;
-  const { tip, close: closeTips } = useGuide(me.id, view);
+  const { tip, close: closeTips } = useGuide(me.id, view, useFunds(me).cash);
   const highlight = useMemo(() => (group ? new Set(STATE_GROUP_MAP[group]?.members) : null), [group]);
   const news = now ?? next;
   const board = useTiles(plan, highlight, news);

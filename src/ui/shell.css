@@ -100,3 +100,9 @@
   .su-full { min-height: 30px !important; } .su-twist { padding: 6px 10px !important; } .su-twist small { line-height: 1.05; } .su-daily { gap: 4px !important; }
 }
 @media (max-width: 700px) { .pick--wide button { font-size: 12.5px !important; } }
+
+/* Faces may run under the camera cutout; names may not. */
+.vs-row section:first-child > div { padding-left: calc(18px + var(--sl)); }
+/* Short phones lose the home-bar strip too: the options link moves up beside the title. */
+@media (max-height: 410px) { .su-more { position: absolute; z-index: 2; top: calc(2px + var(--st)); right: calc(18px + var(--sr)); } .su-match { margin-bottom: calc(var(--sb) * -.35); } }
+@media (max-height: 410px) { .su-tag { display: none; } }

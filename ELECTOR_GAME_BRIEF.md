@@ -8,6 +8,11 @@
 
 ---
 
+> **Elector 2.0 changes this document.** Sections 3 to 10 describe the original rules, which saved campaigns and online
+> rooms from older apps still use. New campaigns follow Rules 2.0: Election Day on round 12 (8 in Quick), 270 to win with a
+> full count, unclaimed states follow their neighbours, half refunds on collisions, shorter tracks, one signature ability
+> per candidate, and scheduled headlines. Numbers live in `src/game/rules.ts`; evidence is in `docs/elector-2/BALANCE.md`.
+
 ## 1. What Elector is
 
 **Elector** is a turn-based strategy game about winning the **US Electoral College** — first to
@@ -221,20 +226,20 @@ These two rules are what make Elector a mind-game rather than a spreadsheet.
 Elections are **probabilistic** and escalate. `hungColleges` = number of prior elections that produced
 no 270-winner.
 
-| Condition | Election chance at end of turn |
+Original rules only. Corrected to match the code; failed elections do not raise the odds and nothing is ever forced.
+
+| Round | Election chance at end of round |
 |---|---|
-| Turn < 11 | 0% (no election possible) |
-| 0 hung colleges, turns 11–15 | **12.5%** each turn |
-| 0 hung colleges, turn ≥ 16 | **100%** (forced) |
-| 1 hung college | 25% |
-| 2 hung colleges | 50% |
-| 3+ hung colleges | 100% (certain) |
+| 1–9 | 0% |
+| 10–13 | **20%** |
+| 14–18 | **33%** |
+| 19 onward | **66%** |
 
 - First to **270** wins immediately.
 - No winner with only 2 players left → **hung college**, escalate, continue.
 - No winner with 3–4 players → eliminate last place (Power Vacuum), escalate.
 - **Tally:** Called states → locked owner; uncalled states → current Influence Level leader (any count, tie→reached
-  first). The Projection Pressure curve means you must have a credible path to 270 lined up **before Turn 11**.
+  first). The Projection Pressure curve means you must have a credible path to 270 lined up **before Turn 10**.
 
 ---
 

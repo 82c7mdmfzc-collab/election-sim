@@ -108,6 +108,8 @@ const shoot = async (name) => {
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
   if (name !== 'guide') await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, firstRunCoachDismissed: true, guidedOnboardingDone: true })));
   await page.setViewport({ width: 844, height: 390, deviceScaleFactor: 2 });
+      // E2_NOTCH=1 applies an iPhone's camera and home-bar insets, which a plain browser reports as zero.
+      if (process.env.E2_NOTCH) await (await page.createCDPSession()).send('Emulation.setSafeAreaInsetsOverride', { insets: { left: 59, right: 59, bottom: 21, top: 0 } });
   await page.goto(url, { waitUntil: 'networkidle2' });
   if (!['front', 'guide'].includes(name)) await page.click('.landing__guest').catch(() => {});
   await wait(400);

@@ -162,7 +162,7 @@
 .pv-top dl { flex: 1; margin: 0; display: grid; grid-template-columns: 1fr auto; align-content: center; gap: 4px; font-size: 15px; } .pv-top dt { color: var(--mute); font-weight: 600; } .pv-top dd { margin: 0; font-weight: 800; }
 .pv-ab { background: var(--paper); color: var(--paper-ink); padding: 8px 10px; border-radius: 4px; font-size: 13.5px; line-height: 1.18; font-weight: 600; } .pv-ab strong { display: block; font: 400 15px/1.1 var(--slab); } .pv-ab em { display: block; font-style: normal; margin-top: 4px; color: #a43115; } .pv-ab.is-used { opacity: .5; }
 
-.commit { min-height: 52px; flex: none; border-radius: 7px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; background: var(--room-3) !important; color: var(--mute) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 3px 0 #070c16; transition: transform var(--press), background var(--panel-t); }
+.commit { min-height: 52px; flex: none; border-radius: 7px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; background: var(--room-3) !important; color: var(--mute) !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 3px 0 #070c16; transition: transform var(--press); }
 .commit span { font: 400 19px/1 var(--slab); } .commit small { font-size: 13px; font-weight: 700; margin-top: 3px; opacity: .85; }
 .commit.is-ready { background: linear-gradient(var(--act-hi), var(--act) 30%) !important; color: #fff !important; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 3px 0 var(--act-lo), 0 7px 18px rgba(240, 83, 45, .28); }
 .commit.is-asking { background: var(--paper) !important; color: var(--paper-ink) !important; box-shadow: 0 3px 0 #7a6a48; }
@@ -229,5 +229,13 @@
 
 /* ── Ability stamp on the map ── */
 .stamp-in { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 3 4; opacity: .7; }
-.stamp { animation: stamp .34s cubic-bezier(.2, 1.5, .5, 1) both; } @keyframes stamp { from { transform: scale(2.4) rotate(-14deg); opacity: 0; } to { transform: rotate(-6deg); } }
-.stamp-ring { fill: none; stroke-width: 7; animation: stamp-ring .7s .2s ease-out both; } @keyframes stamp-ring { from { transform: scale(.9); opacity: .9; } to { transform: scale(2.3); opacity: 0; } }
+.stamp { animation: emblem-in .34s cubic-bezier(.2, 1.5, .5, 1) both; } @keyframes emblem-in { from { transform: scale(2.4) rotate(-14deg); opacity: 0; } to { transform: rotate(-6deg); } }
+.stamp-ring { fill: none; stroke-width: 7; animation: emblem-ring .7s .2s ease-out both; } @keyframes emblem-ring { from { transform: scale(.9); opacity: .9; } to { transform: scale(2.3); opacity: 0; } }
+
+.rl-body { overflow: hidden; } .rl-chips { max-height: 40px; }
+@media (max-height: 410px) { .rl-chips { max-height: 28px; } .rl-chips button { min-height: 28px !important; padding-block: 0 !important; } .act { min-height: 44px; } }
+/* The home bar sits mid-screen, clear of this column, so the column may use most of its space. */
+.rl { margin-bottom: calc(var(--sb) * -.65); }
+@media (max-height: 410px) { .rl-chips { max-height: 26px; } .rl-chips button { min-height: 26px !important; } }
+.commit span { margin-top: 3px; } .commit small { margin-top: 1px; }
+@media (max-height: 340px) { .commit { min-height: 44px; } .commit span { margin-top: 1px; } .commit small { margin-top: 0; } .rl-state .rl-head { min-height: 28px; } .rl-state { gap: 2px; } .rl-state .rl-note { line-height: 1.1; } }

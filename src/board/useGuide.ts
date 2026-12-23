@@ -15,7 +15,7 @@ import { usePlan } from './useBoard';
 export interface Tip { id: string; title: string; text: string; states?: string[] }
 
 /** What a new player most needs to hear right now, or nothing. */
-export function useGuide(meId: string, view: RailView): { tip: Tip | null; close: () => void } {
+export function useGuide(meId: string, view: RailView, cash: number): { tip: Tip | null; close: () => void } {
   const store = useGameStore();
   const plan = usePlan(meId);
   const [off, setOff] = useState(() => isGuidedOnboardingDone());
@@ -23,13 +23,15 @@ export function useGuide(meId: string, view: RailView): { tip: Tip | null; close
   let tip: Tip | null = null;
   if (on) {
     const planned = plan.reduce((a, p) => a + (p.kind === 'state' ? p.rungs : 0), 0);
+    // The same test Commit uses, so the guide never says "commit" and then gets questioned.
+    const idle = cash > plan.reduce((a, p) => a + p.cost, 0);
     const inState = view.kind === 'state';
     const mine = Object.keys(STATE_MAP).filter((s) => (store.rungs[s]?.[meId] ?? 0) > 0);
     if (store.turn === 1) {
       if (!planned) tip = inState
         ? { id: 'one', title: 'Buy influence', text: 'Most influence leads the state and gets its votes. Tap +1.' }
         : { id: 'state', title: 'Win 270 electoral votes', text: 'The number on each state is its votes. Tap Ohio to start.', states: ['OH'] };
-      else if (planned < 3) tip = { id: 'more', title: 'Spread out', text: 'Your rival is planning in secret too. Put influence in two or three states.' };
+      else if (planned < 3 || idle) tip = { id: 'more', title: 'Spread out', text: 'Your rival is planning in secret too. Put most of your cash into three or four states.' };
       else tip = { id: 'commit', title: 'Lock it in', text: 'Plans are revealed together. Tap Commit when you are ready.' };
     } else if (store.turn === 2) {
       const thin = mine.find((s) => (store.rungs[s][meId] ?? 0) < minRungsForDominance(s, STATE_MAP[s].electoralVotes));
