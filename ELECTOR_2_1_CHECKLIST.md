@@ -7,7 +7,8 @@ All work is local on `elector-2.1`. No push, merge, deploy, upload or remote mig
 - Losing a coalition forfeits all of its unspent reserve. Refunds return first, then forfeiture.
 - **Every coalition pays its full advertised income however many a campaign controls.** No caps, no diminishing returns, no catch-up mechanics.
 - Collisions in an untouched state leave each campaign one influence, so collisions cannot keep the map from filling.
-- Coalition control: more than 35% of the group's votes and strictly the most.
+- Coalition control: more than 35% of the group's votes and the most. If a rival draws level, the holder keeps it.
+- Securing 270 votes makes the next Standard round the last: nothing can change after that.
 - Attack Ads stay out. Headlines are off by default.
 
 ## Phases
@@ -16,16 +17,21 @@ All work is local on `elector-2.1`. No push, merge, deploy, upload or remote mig
 - [x] V3 bots and simulator
 - [x] Rules V3 unit tests (24)
 - [x] Quick difficulty spread fixed (Hard beats Medium 75%)
-- [ ] Final held-out simulations and balance report. Known concern: four-player candidate spread 16-39%
+- [x] Final held-out simulations and [balance report](docs/elector-2.1/BALANCE.md). Missed targets are listed there
 - [x] Store wiring: final round goes straight to the count
-- [ ] Concealment in every screen
-- [ ] Design system and prototype
-- [ ] Board, election night, results
-- [ ] Remaining screens, onboarding
-- [ ] Online V3, prepared locally
-- [ ] Artwork specification
-- [ ] Full regression, visual checks, second critical review
-- [ ] Deliverables
+- [x] Concealment in every screen (24 checks)
+- [x] Design system and prototype, with critique
+- [x] Board, election night, results
+- [x] Remaining screens, onboarding
+- [x] Online V3, prepared and tested locally. Staging not done
+- [x] [Artwork specification](docs/elector-2.1/ART_SPEC.md)
+- [x] Full regression, visual checks, second critical review
+- [x] Deliverables: [changelog](docs/elector-2.1/CHANGELOG.md), [rules](docs/elector-2.1/RULES.md), [release steps](docs/elector-2.1/RELEASE.md)
+
+## Not done, and needs the owner
+- Physical devices, staging backend, and playtests with people
+- Ten new portraits
+- Decisions: app icon, version number, when to deploy
 
 ## Evidence
 Raw simulation output: `docs/elector-2.1/sim/`.
