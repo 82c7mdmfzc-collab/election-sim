@@ -1,4 +1,5 @@
 /** Candidate select and match setup. One screen for solo, pass and play, the Daily Race and browsing. */
+import { Emblem } from '../ui/Emblem';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ABILITIES, ARCHETYPES } from '../game/abilities';
 import { CANDIDATES, CANDIDATE_MAP, isCandidateAvailable, type CandidateDef } from '../game/candidates';
@@ -53,7 +54,7 @@ export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () =>
   const [levels, setLevels] = useState<Record<string, BotDifficulty>>({});
   const [climate, setClimate] = useState<string>('');
   const [more, setMore] = useState(false);
-  const [full, setFull] = useState(false);
+  const [full, setFull] = useState(() => window.innerHeight >= 600);
   const [viewing, setViewing] = useState(() => {
     const want = kind === 'local' ? seats[0] : setup.candidateId;
     const c = CANDIDATE_MAP[want];
@@ -99,7 +100,7 @@ export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () =>
   }
 
   const a = ABILITIES[c.id];
-  const levelled = candidateForRules(kind === 'daily' ? c : candidateAtMastery(c, mastery, MASTERY_SCALE_V2), 2);
+  const levelled = candidateForRules(kind === 'daily' ? c : candidateAtMastery(c, mastery, MASTERY_SCALE_V2), 2, kind === 'daily' ? 'standard' : setup.mode);
   const t = traits(levelled);
   const rank = masteryProgress(c, mastery);
   const challenge = CHALLENGES[c.id];
@@ -113,7 +114,7 @@ export function Setup({ kind, onBack, onShop }: { kind: SetupKind; onBack: () =>
       <section className="su-about" key={c.id}>
         <h2>{c.name}</h2>
         <p className="su-tag">{c.tagline.split(' — ')[0].replace(/\.$/, '')}</p>
-        <div className="su-move"><i className={`sig sig--${a.archetype}`} aria-hidden /><span><strong>{a.name}</strong><small>{ARCHETYPES[a.archetype].effect}</small>{full && <small className="su-counter">Beat it: {ARCHETYPES[a.archetype].counter}</small>}</span></div>
+        <div className="su-move"><Emblem id={c.id} /><span><strong>{a.name}</strong><small>{ARCHETYPES[a.archetype].effect}</small>{full && <small className="su-counter">Beat it: {ARCHETYPES[a.archetype].counter}</small>}</span></div>
         <ul className="su-traits">
           {t.good.slice(0, full ? 9 : 2).map((x) => <li key={x}>{x}</li>)}
           {t.bad.slice(0, full ? 9 : 1).map((x) => <li key={x} className="is-bad">{x}</li>)}

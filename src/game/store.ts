@@ -424,7 +424,7 @@ export const useGameStore = create<GameStore>()(
           clearSession();
           const mastery = useProfile.getState().profile.candidateMastery;
           const leveledChosen = chosen.map((candidate) => {
-            const base = candidateForRules(candidate, 2);
+            const base = candidateForRules(candidate, 2, opts?.mode);
             return botSeats?.[candidate.id] || opts?.standardStats ? base : candidateAtMastery(base, mastery, MASTERY_SCALE_V2);
           });
           const gameId = newGameId();

@@ -1,6 +1,7 @@
 /** What just happened, played on the map in a few seconds, then the books. */
+import { Emblem } from '../ui/Emblem';
 import { useState } from 'react';
-import { ABILITIES, ARCHETYPES, abilityOf } from '../game/abilities';
+import { abilityOf } from '../game/abilities';
 import { CANDIDATE_MAP } from '../game/candidates';
 import { NATIONAL_GROUP_MAP, STATE_GROUP_MAP, groupDisplayName } from '../game/config';
 import type { Beat } from '../game/story';
@@ -27,7 +28,7 @@ function words(b: Beat, me: string, players: PlayerState[]): { who: string | nul
     case 'ability': {
       const p = players.find((x) => x.id === b.playerId)!;
       const a = abilityOf(p);
-      return { who: b.playerId, head: a.name, body: `${name(b.playerId)}${b.states.length ? ` in ${states(b.states)}` : ''}. ${ARCHETYPES[a.archetype].label}.`, ability: ABILITIES[p.candidateId]?.archetype };
+      return { who: b.playerId, head: a.name, body: `${b.states.length ? `${states(b.states)}. ` : ''}${b.playerId === me ? 'Your campaign' : name(b.playerId)} ${a.call[0].toLowerCase()}${a.call.slice(1)}.`, ability: p.candidateId };
     }
     case 'clash': return { who: null, head: `Collision in ${b.states.length ? states(b.states) : list(b.networks.map(net))}`, body: b.playerIds.includes(me) ? `You matched a rival exactly. Nobody advances${b.refund ? ' and half the money comes back' : ''}.` : 'Rival campaigns matched each other. Nobody advances.' };
     case 'blocked': return { who: b.byId, head: `${states(b.states)} holds`, body: `${name(b.playerId)} ${v(b.playerId, 'were', 'was')} turned away.` };
@@ -70,7 +71,7 @@ export function RecapRail({ me, at, beats, done, skip, onNext, waiting }: { me: 
             const p = players.find((x) => x.id === w.who);
             return (
               <li key={i} className={`rc-beat rc-beat--${b.kind}${i === at ? ' is-now' : ''}`} style={ink(w.who)}>
-                {w.ability ? <i className={`sig sig--${w.ability}`} aria-hidden /> : p ? <Portrait className="rc-face" src={CANDIDATE_MAP[p.candidateId]?.portraitUrl ?? ''} initials={p.name.slice(0, 2)} name="" /> : <i className="rc-bang" aria-hidden>!</i>}
+                {w.ability ? <Emblem id={w.ability} /> : p ? <Portrait className="rc-face" src={CANDIDATE_MAP[p.candidateId]?.portraitUrl ?? ''} initials={p.name.slice(0, 2)} name="" /> : <i className="rc-bang" aria-hidden>!</i>}
                 <span><strong>{w.head}</strong>{w.body && <small>{w.body}</small>}</span>
               </li>
             );
@@ -93,7 +94,7 @@ export function RecapRail({ me, at, beats, done, skip, onNext, waiting }: { me: 
             })}
           </div>
           <button type="button" className="rc-books" onClick={() => { AudioManager.play('click'); setLedger(!ledger); }}>
-            <span>{mine ? <>{earned >= 0 ? 'Up' : 'Down'} {money(Math.abs(earned))} to <b>{money(mine.nationalCash)}</b></> : 'You are out of the race'}</span><u>{ledger ? 'Highlights' : 'Every move'}</u>
+            <span>{mine ? <>Cash {earned >= 0 ? '+' : '−'}{money(Math.abs(earned))} · <b>{money(mine.nationalCash)}</b></> : 'You are out of the race'}</span><u>{ledger ? 'Highlights' : 'Every move'}</u>
           </button>
           <button type="button" className={`commit is-ready${final ? ' is-final' : ''}`} disabled={waiting} onClick={onNext}>
             <span>{waiting ? 'Waiting for host' : final ? 'Count the votes' : `Round ${turn + 1}`}</span>

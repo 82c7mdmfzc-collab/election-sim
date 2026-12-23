@@ -37,9 +37,9 @@ export function toBotView(state: GameState): BotView {
   return view as unknown as BotView;
 }
 
-export interface Skill { noise: number; spend: number; coalition: number; threat: number; dodge: number; drafts: number; ability: boolean; networks: number; /** Most purchases in one round. A new campaign does not cover the map. */ moves?: number }
+export interface Skill { noise: number; spend: number; coalition: number; threat: number; dodge: number; drafts: number; ability: boolean; networks: number; /** Most purchases in one round. A new campaign does not cover the map. */ moves?: number; /** The same limit in Quick campaigns, where budgets are smaller. */ quickMoves?: number }
 export const SKILL: Record<BotDifficulty, Skill> = {
-  easy: { noise: 1.1, spend: 0.72, coalition: 0.3, threat: 0.35, dodge: 0, drafts: 1, ability: false, networks: 0.1, moves: 16 },
+  easy: { noise: 1.1, spend: 0.72, coalition: 0.3, threat: 0.35, dodge: 0, drafts: 1, ability: false, networks: 0.1, moves: 16, quickMoves: 9 },
   medium: { noise: 0.95, spend: 0.88, coalition: 0.6, threat: 0.7, dodge: 0.4, drafts: 1, ability: true, networks: 0.5 },
   hard: { noise: 0.9, spend: 0.95, coalition: 1, threat: 0.8, dodge: 0.7, drafts: 1, ability: true, networks: 1 },
   impossible: { noise: 0.5, spend: 1, coalition: 1, threat: 0.85, dodge: 0.7, drafts: 4, ability: true, networks: 1 },
@@ -121,6 +121,7 @@ function draft(view: GameState, id: string, k: Skill, who: Personality, rng: () 
     return true;
   };
   const last = t.rounds === 0;
+  const limit = (view.mode === 'quick' ? k.quickMoves : k.moves) ?? 90;
   if (k.ability) planAbility(t, add, rng);
 
   const saving = t.rounds > 2 ? who.save * tilt : 0;
@@ -202,7 +203,7 @@ function draft(view: GameState, id: string, k: Skill, who: Personality, rng: () 
     return best;
   };
   const options = new Map<US_State, Option>(ALL_STATES.map((s) => [s, rate(s)]));
-  for (let step = 0; step < (k.moves ?? 90) && working.nationalCash > floor; step++) {
+  for (let step = 0; step < limit && working.nationalCash > floor; step++) {
     let pick: US_State | null = null;
     let top = 0;
     for (const [s, o] of options) if (o && o.score > top) { top = o.score; pick = s; }

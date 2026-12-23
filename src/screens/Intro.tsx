@@ -1,4 +1,5 @@
 /** The match-up: who is running, how they play and the one move to watch for. */
+import { Emblem } from '../ui/Emblem';
 import { useEffect } from 'react';
 import { ABILITIES, ARCHETYPES } from '../game/abilities';
 import { CANDIDATE_MAP } from '../game/candidates';
@@ -23,7 +24,7 @@ export function Intro() {
           return (
             <section key={p.id} style={{ ['--ink' as string]: inkOf(colors[p.id]?.id ?? 'blue') }}>
               <Portrait src={CANDIDATE_MAP[p.candidateId]?.portraitUrl ?? ''} initials={p.name.slice(0, 2)} name="" />
-              <div><h2>{p.name}</h2>{v2 && a && <p><i className={`sig sig--${a.archetype}`} aria-hidden /><span><b>{a.name}</b><small>{ARCHETYPES[a.archetype].label}</small></span></p>}</div>
+              <div><h2>{p.name}</h2>{v2 && a && <p><Emblem id={p.candidateId} /><span><b>{a.name}</b><small>{ARCHETYPES[a.archetype].label}</small></span></p>}</div>
             </section>
           );
         })}

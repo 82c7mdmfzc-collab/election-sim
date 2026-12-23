@@ -1,4 +1,5 @@
 /** A candidate's file: ability, strengths, weak spots, mastery, and one action supplied by the caller. */
+import { Emblem } from '../ui/Emblem';
 import { ABILITIES, ARCHETYPES } from '../game/abilities';
 import type { CandidateDef } from '../game/candidates';
 import { candidateForRules } from '../game/candidateRules';
@@ -60,9 +61,9 @@ function File({ candidate: c, actionLabel, actionDisabled, onAction, onClose, su
         <div className="cs-top"><h2>{c.name}</h2><button type="button" className="howto__close" onClick={() => { AudioManager.play('quit'); requestClose(onClose); }} aria-label="Close"><CloseIcon size={18} /></button></div>
         <div className="cs-info">
         <p className="su-tag">{c.tagline.split(' — ')[0].replace(/\.$/, '')}</p>
-        <div className="su-move"><i className={`sig sig--${a.archetype}`} aria-hidden /><span><strong>{a.name}</strong><small>{ARCHETYPES[a.archetype].effect}</small></span></div>
+        <div className="su-move"><Emblem id={c.id} /><span><strong>{a.name}</strong><small>{ARCHETYPES[a.archetype].effect}</small></span></div>
         <ul className="su-traits">{t.good.map((x) => <li key={x}>{x}</li>)}{t.bad.map((x) => <li key={x} className="is-bad">{x}</li>)}{t.bad.length === 0 && <li>No weak spots</li>}</ul>
-        <p className="cs-next">Mastery level {rank.level}. {gains.length > 0 ? <>Next level: <b>{gains.join(', ')}</b></> : 'Highest level reached.'}</p>
+        <p className="cs-next">Mastery level {rank.level}. {gains.length > 0 ? <>Next level: <b>{gains.slice(0, 2).join(', ')}</b>{gains.length > 2 && ` and ${gains.length - 2} more`}</> : 'Highest level reached.'}</p>
         </div>
         <div className="cs-acts">
           <button type="button" className="btn btn--main" disabled={actionDisabled} onClick={onAction}>{actionLabel}</button>

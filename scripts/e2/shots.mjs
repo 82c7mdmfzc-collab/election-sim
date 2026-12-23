@@ -52,6 +52,13 @@ const online = (page) => page.evaluate(async () => {
 });
 
 const scenes = {
+  stamp: async (p) => { await setup(p, ['trump', 'harris']); await inStore(p, 'S.getState().allocate("ability","PA",0); S.getState().allocate("state","PA",1); S.setState({activePlayerIndex:S.getState().players.length-1}); S.getState().submitTurn();'); await p.waitForSelector('.stamp', { timeout: 8000 }); },
+  emblems: async (p) => { await p.evaluate(async () => { const { EMBLEMS } = await import('/src/ui/emblems.ts'); document.body.innerHTML = '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:14px;padding:20px;color:#efe2c4;background:#0b1322">' + Object.entries(EMBLEMS).map(([k, a]) => `<div style="text-align:center"><svg viewBox="0 0 24 24" width="100">${a.f ? `<path d="${a.f}" fill="currentColor" fill-rule="evenodd"/>` : ''}${a.s ? `<path d="${a.s}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` : ''}</svg><br>${k}</div>`).join('') + '</div>'; }); },
+  /** Season, goals and records for a signed-in player. */
+  season: async (p) => { await home(p); await online(p); await nav(p, 'Career'); await nav(p, 'Season'); },
+  ranks: async (p) => { await home(p); await online(p); await nav(p, 'Career'); await nav(p, 'World ranks'); },
+  confirm: async (p) => { await setup(p, ['harris', 'trump']); await p.click('.rb-menu'); await wait(300); await nav(p, 'Concede'); },
+  colorblind: async (p) => { await p.evaluate(async () => { (await import('/src/utils/localPrefs.ts')).setColorblindMode(true); (await import('/src/utils/appearance.ts')).applyAppearancePrefs(); }); await setup(p, ['harris', 'trump', 'lincoln', 'tooley']); },
   board: async (p) => { await setup(p, ['harris', 'trump']); },
   state: async (p) => { await setup(p, ['harris', 'trump']); await wait(300); await tapState(p, 'PA'); await wait(200); await p.evaluate(() => document.querySelector('.act--one')?.click()); },
   plan: async (p) => { await setup(p, ['harris', 'trump']); for (const s of ['OH', 'GA']) { await tapState(p, s); await wait(150); await p.evaluate(() => document.querySelector('.act--one')?.click()); } await p.evaluate(() => document.querySelector('.rl-x')?.click()); },
@@ -78,7 +85,6 @@ const scenes = {
   goals: async (p) => { await home(p); await nav(p, 'Career'); await nav(p, 'Goals'); },
   store: async (p) => { await home(p); await nav(p, 'Store'); },
   online: async (p) => { await home(p); await nav(p, 'Play with friends'); await nav(p, 'Online'); },
-  funds: async (p) => { await home(p); await nav(p, 'Store'); await nav(p, 'Campaign Funds'); },
   looks: async (p) => { await home(p); await nav(p, 'Store'); await nav(p, 'Looks'); },
   file: async (p) => { await home(p); await nav(p, 'Store'); await p.click('.st-card'); await wait(400); },
   signin: async (p) => { await home(p); await p.click('.hm-id'); await p.waitForSelector('.signin'); await wait(300); },
@@ -94,7 +100,10 @@ const scenes = {
 };
 const want = sceneArg && sceneArg !== 'all' ? sceneArg.split(',') : Object.keys(scenes);
 const browser = await puppeteer.launch({ headless: 'shell' });
-await Promise.all(want.map(async (name) => {
+/** Five pages at a time: more than that starves the browser and captures half-loaded screens. */
+const queue = [...want];
+let failed = 0;
+const shoot = async (name) => {
   const page = await (await browser.createBrowserContext()).newPage();
   page.on('pageerror', (e) => console.log(name, 'ERROR', e.message));
   if (name !== 'guide') await page.evaluateOnNewDocument(() => localStorage.setItem('election-sim-prefs-v1', JSON.stringify({ tutorialSeen: true, muted: true, firstRunCoachDismissed: true, guidedOnboardingDone: true })));
@@ -102,12 +111,15 @@ await Promise.all(want.map(async (name) => {
   await page.goto(url, { waitUntil: 'networkidle2' });
   if (!['front', 'guide'].includes(name)) await page.click('.landing__guest').catch(() => {});
   await wait(400);
-  try { await scenes[name](page); } catch (e) { console.log(name, 'FAILED', e.message.split('\n')[0], await page.evaluate(() => document.body.innerText.slice(0, 200))); }
+  try { await scenes[name](page); } catch (e) { failed++; console.log(name, 'FAILED', e.message.split('\n')[0], await page.evaluate(() => document.body.innerText.slice(0, 200))); }
   for (const [w, h] of sizes) {
     await page.setViewport({ width: w, height: h, deviceScaleFactor: w < 1000 ? 2 : 1 });
     await wait(700);
     await page.screenshot({ path: `${out}/${name}-${w}x${h}.jpg`, type: 'jpeg', quality: 82 });
     if (name === 'board') console.log(w, h, 'map', await page.evaluate(() => { const r = document.querySelector('.mv-shadow')?.getBoundingClientRect(); return r ? `${Math.round((r.width * r.height) / innerWidth / innerHeight * 100)}%` : 'none'; }));
   }
-}));
+  await page.browserContext().close();
+};
+await Promise.all(Array.from({ length: 5 }, async () => { for (let n = queue.shift(); n; n = queue.shift()) await shoot(n); }));
 await browser.close();
+if (failed) { console.error(`${failed} scenes failed`); process.exit(1); }

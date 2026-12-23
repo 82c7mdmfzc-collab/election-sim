@@ -89,3 +89,14 @@
 .hm--front .hm-poster { width: min(74vw, 177.7vh); } .hm-name .auth-gate__row { flex-wrap: wrap; } .hm-name .auth-gate__input { flex-basis: 100%; }
 .hm--front h1 { margin: 0 0 12px; font: 400 clamp(24px, 3.7vw, 52px)/1.05 var(--slab); letter-spacing: 0; text-transform: none; color: var(--paper); } .hm--front .hm-play { top: 12px; bottom: 34px; } .hm-legal { position: absolute; left: calc(16px + var(--sl)); bottom: calc(8px + var(--sb)); margin: 0; font-size: 13px; font-weight: 600; color: var(--mute); } .hm--front .hm-main { min-height: 60px; }
 .gate { display: grid; place-content: center; gap: 14px; text-align: center; } .gate p { margin: 0; font-size: 19px; font-weight: 600; max-width: 420px; } .gate .btn--main { text-align: center; }
+
+@media (max-height: 420px) { .pick--wide button { padding: 0; } .pick--wide button:last-child { flex-grow: 1.35; } }
+/* Smallest phones: the match card gets the whole column, and its options link moves up beside the title. */
+@media (max-height: 380px) {
+  .su-more { position: absolute; z-index: 2; top: calc(2px + var(--st)); right: calc(12px + var(--sr)); }
+}
+@media (max-height: 340px) {
+  .su-about .su-traits li:nth-child(2):not(:last-child) { display: none; } .su-traits li { line-height: 1.14; }
+  .su-full { min-height: 30px !important; } .su-twist { padding: 6px 10px !important; } .su-twist small { line-height: 1.05; } .su-daily { gap: 4px !important; }
+}
+@media (max-width: 700px) { .pick--wide button { font-size: 12.5px !important; } }

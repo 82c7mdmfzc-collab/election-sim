@@ -4,7 +4,7 @@ import { MASTERY_SCALE_V2, candidateAtLevel } from '../candidateMastery';
 import { CANDIDATES, CANDIDATE_MAP, type CandidateDef } from '../candidates';
 import type { Ruleset } from '../rules';
 import { DEV, HELD_OUT, wanderer } from './players';
-import { SKILL, planBotTurnV2, toBotView, type Skill } from '../botV2';
+import { SKILL, planBotTurnV2, toBotView } from '../botV2';
 import type { BotDifficulty } from '../types';
 import { playMatch, type LabOptions, type LabResult, type LabStrategy } from './lab';
 
@@ -16,23 +16,12 @@ const mute: LabStrategy = (state, id, rng) => planBotTurnV2(toBotView(state), id
 const bot = (d: BotDifficulty): LabStrategy => (state, id, rng) => planBotTurnV2(toBotView(state), id, d, rng);
 export const BOTS: Record<string, LabStrategy> = { easy: bot('easy'), medium: bot('medium'), hard: bot('hard'), impossible: bot('impossible') };
 const ALL: Record<string, LabStrategy> = { ...DEV, ...HELD_OUT, ...BOTS, wanderer, mute };
-/** Difficulty candidates, tried against their neighbours in both modes before one is adopted. */
-const TRY: Record<string, Skill> = {
-  easyA: { ...SKILL.easy, moves: 14 },
-  easyB: { ...SKILL.easy, moves: 17 },
-  easyC: { ...SKILL.easy, moves: 20 },
-  easyD: { ...SKILL.easy, moves: 24 },
-  medA: { ...SKILL.medium, dodge: 0.55, threat: 0.75, coalition: 0.8 },
-  medB: { ...SKILL.medium, dodge: 0.7 },
-  impA: { ...SKILL.impossible, drafts: 4 },
-  impB: { ...SKILL.impossible, drafts: 6, noise: 0.8 },
-  impC: { ...SKILL.impossible, drafts: 3, noise: 0.9, spend: 0.95 },
-};
-for (const [k, v] of Object.entries(TRY)) ALL[k] = (state, id, rng) => planBotTurnV2(toBotView(state), id, v, rng);
+/** Easy with other limits on moves per round in Quick campaigns. */
+for (const n of [9, 10, 11, 12, 13]) ALL[`easy${n}`] = (state, id, rng) => planBotTurnV2(toBotView(state), id, { ...SKILL.easy, quickMoves: n }, rng);
 const FREE = CANDIDATES.filter((c) => c.unlockCost === 0);
 
 const tuned = (c: CandidateDef, job: Job): CandidateDef => {
-  const v2 = candidateForRules(c, job.opts.version);
+  const v2 = candidateForRules(c, job.opts.version, job.opts.mode);
   return job.income?.[c.id] ? { ...v2, baseIncome: job.income[c.id] } : v2;
 };
 
@@ -92,8 +81,9 @@ const ECONOMY: Record<string, Partial<Ruleset>> = {
 };
 
 const QUICKS: Record<string, Partial<Ruleset>> = {
-  'r7': {}, 'r8': { electionRound: 8 }, 'r7 pay.6': { coalitionMult: 0.6 }, 'r8 pay.6 inc1.8': { electionRound: 8, coalitionMult: 0.6, incomeMult: 1.8 },
-  'r8 pay.6 cash1.2 inc1.9': { electionRound: 8, coalitionMult: 0.6, incomeMult: 1.9, startingCashMult: 1.2 },
+  'r8 cash1.6 inc1.8': {}, 'r8 cash1.3 inc1.2': { startingCashMult: 1.3, incomeMult: 1.2 }, 'r8 cash1.2 inc1.0': { startingCashMult: 1.2, incomeMult: 1 },
+  'r7 cash1.5 inc1.5': { electionRound: 7, headlineRounds: [4], startingCashMult: 1.5, incomeMult: 1.5 }, 'r7 cash1.3 inc1.2': { electionRound: 7, headlineRounds: [4], startingCashMult: 1.3, incomeMult: 1.2 },
+  'r7 cash1.6 inc1.8': { electionRound: 7, headlineRounds: [4] },
 };
 
 export function pairJobs(variants: Record<string, LabOptions>, names: string[], games: number, seedBase: number, group: Job['group']): Job[] {
@@ -125,15 +115,18 @@ export function plan(name: string, games: number): Job[] {
     case 'rules4': return tableJobs({ standard: { version: 2 }, quick: { version: 2, mode: 'quick' } }, dev, 4, games, 9e6, 'dev');
     case 'economy': return Object.entries(ECONOMY).flatMap(([variant, rules]) => [['easy', 'medium'], ['medium', 'hard'], ['medium', 'denier'], ['medium', 'breadth'], ['hard', 'engine'], ['hard', 'surge'], ['hard', 'hard']].map((seats) => ({ variant, seats, from: 0, games, seedBase: 2.5e7, opts: { version: 2 as const, rules }, group: 'dev' as const })));
     case 'bots': return ladder(['wanderer', 'easy', 'medium', 'hard', 'impossible'], games);
+    case 'easyquick': return [9, 10, 11, 12, 13].flatMap((n) => [['wanderer', `easy${n}`], [`easy${n}`, 'medium']].map((seats) => ({ variant: seats.join(' v '), seats, from: 0, games, seedBase: 2.2e7, opts: { version: 2 as const, mode: 'quick' as const }, group: 'dev' as const })));
     case 'botsquick': return ladder(['easy', 'medium', 'hard', 'impossible'], games, 'quick');
-    case 'tiers': return (['standard', 'quick'] as const).flatMap((mode) => [['wanderer', 'easyA'], ['wanderer', 'easyB'], ['wanderer', 'easyC'], ['wanderer', 'easyD'], ['easyA', 'medium'], ['easyB', 'medium'], ['easyC', 'medium'], ['easyD', 'medium'], ['medium', 'hard'], ['hard', 'impA']].map((seats) => ({ variant: `${mode} ${seats.join(' v ')}`, seats, from: 0, games, seedBase: 2.1e7, opts: { version: 2 as const, mode }, group: 'dev' as const })));
     case 'botsvs': return ['medium', 'hard', 'impossible'].flatMap((b) => [...dev, ...Object.keys(HELD_OUT)].map((n) => ({ variant: `${b}`, seats: [b, n], from: 0, games, seedBase: 3e7, opts: { version: 2 as const }, group: 'mixed' as const })));
     case 'mirror': return (['standard', 'quick'] as const).flatMap((mode) => [2, 3, 4].flatMap((n) => ['medium', 'hard'].map((b) => ({ variant: `${mode} ${b} x${n}`, seats: Array.from({ length: n }, () => b), from: 0, games: games * n, seedBase: 4e7, opts: { version: 2 as const, mode }, group: 'dev' as const }))));
     case 'cast': return cast(games, 6e7, 'hard');
     case 'ability': return CANDIDATES.map((c) => ({ variant: 'ability used v never used', seats: [`hard:${c.id}`, `mute:${c.id}x`], cast: [c.id, c.id], from: 0, games, seedBase: 9e7, opts: { version: 2 as const }, group: 'dev' as const }));
-    case 'quick': return Object.entries(QUICKS).flatMap(([variant, rules]) => ['medium', 'hard'].flatMap((b) => [2, 4].map((n) => ({ variant, seats: Array.from({ length: n }, () => b), from: 0, games: games * n, seedBase: 4.5e7, opts: { version: 2 as const, mode: 'quick' as const, rules }, group: 'dev' as const }))));
+    case 'quick': return Object.entries(QUICKS).flatMap(([variant, rules]) => ['medium', 'hard'].flatMap((b) => [2, 4].map((n) => ({ variant: `${variant} ${b} x${n}`, seats: Array.from({ length: n }, () => b), from: 0, games: games * n, seedBase: 4.5e7, opts: { version: 2 as const, mode: 'quick' as const, rules }, group: 'dev' as const }))));
     case 'castmed': return cast(games, 6.1e7, 'medium');
-    case 'castheld': return cast(games, 6.6e8, 'medium');
+    case 'castheldhard': return cast(games, 8.8e8, 'hard');
+    case 'castquick': return [...cast(games, 9.1e8, 'medium', 'quick'), ...cast(games, 9.2e8, 'hard', 'quick')];
+    case 'tunequick': return [...cast(games, 6.3e7, 'medium', 'quick'), ...cast(games, 6.4e7, 'hard', 'quick')];
+    case 'castheld': return cast(games, 8.7e8, 'medium');
     case 'mastery': return CANDIDATES.filter((c) => c.id !== 'washington').map((c) => ({ variant: 'l5 v l1', seats: ['hard:L5', 'hard:L1'], cast: [c.id, c.id], stats: ['l5', 'l1'] as ('l5' | 'l1')[], from: 0, games, seedBase: 7e7, opts: { version: 2 as const }, group: 'dev' as const }));
     case 'validate': return pairJobs({ standard: { version: 2 }, quick: { version: 2, mode: 'quick' } }, held, games, 5e8, 'held');
     default: throw new Error(`unknown experiment ${name}`);
@@ -145,12 +138,12 @@ function ladder(tiers: string[], games: number, mode: 'standard' | 'quick' = 'st
   return tiers.slice(1).flatMap((t, i) => Array.from({ length: 4 }, (_, k) => ({ variant: `${tiers[i]} v ${t}`, seats: [tiers[i], t], from: k * games, games, seedBase: 2e7, opts: { version: 2 as const, mode }, group: 'dev' as const })));
 }
 /** Round robin of every candidate at standard stats, same bot on both sides. */
-function cast(games: number, seedBase: number, skill: string): Job[] {
+function cast(games: number, seedBase: number, skill: string, mode: 'standard' | 'quick' = 'standard'): Job[] {
   const jobs: Job[] = [];
   CANDIDATES.forEach((a, i) => CANDIDATES.forEach((b, j) => {
-    if (j > i) jobs.push({ variant: `candidates (${skill})`, seats: [`${skill}:${a.id}`, `${skill}:${b.id}`], cast: [a.id, b.id], from: 0, games, seedBase: seedBase + i * 1000 + j * 100000, opts: { version: 2 }, group: 'dev' });
+    if (j > i) jobs.push({ variant: `candidates (${skill})`, seats: [`${skill}:${a.id}`, `${skill}:${b.id}`], cast: [a.id, b.id], from: 0, games, seedBase: seedBase + i * 1000 + j * 100000, opts: { version: 2, mode }, group: 'dev' });
   }));
   return jobs;
 }
 
-export { ROUND_INCOME } from '../candidateRules';
+export { QUICK_INCOME, ROUND_INCOME } from '../candidateRules';

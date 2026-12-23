@@ -17,4 +17,4 @@ export function mix(a: string, b: string, t: number): string {
   const n = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
   return `rgb(${[0, 1, 2].map((i) => Math.round(n(a, i) + (n(b, i) - n(a, i)) * t)).join(',')})`;
 }
-export const money = (k: number) => (k >= 1000 ? `$${(k / 1000).toFixed(k % 1000 === 0 ? 0 : 2)}M` : `$${Math.round(k)}k`);
+export const money = (k: number) => (k >= 1000 ? `$${(k / 1000).toFixed(k % 1000 === 0 ? 0 : 2)}M` : Math.round(k) === 0 ? '$0' : `$${Math.round(k)}k`);

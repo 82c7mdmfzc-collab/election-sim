@@ -13,6 +13,7 @@
  * Until then, all state lives in local React state inside this component.
  */
 
+import { Emblem } from '../ui/Emblem';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CANDIDATE_MAP,
@@ -463,7 +464,7 @@ export function MultiplayerMenu({ onBack, onOpenAccount }: Props) {
     </div>
   );
   const picked = (c: CandidateDef | null) => c ? (
-    <div className="su-move"><i className={`sig sig--${ABILITIES[c.id].archetype}`} aria-hidden /><span><strong>{c.name}</strong><small>{ABILITIES[c.id].name}. {ARCHETYPES[ABILITIES[c.id].archetype].effect}</small></span></div>
+    <div className="su-move"><Emblem id={c.id} /><span><strong>{c.name}</strong><small>{ABILITIES[c.id].name}. {ARCHETYPES[ABILITIES[c.id].archetype].effect}</small></span></div>
   ) : <p className="st-note">Pick your candidate. Mastery levels are switched off online, so everyone is even.</p>;
   const problem = errorMsg && <p className="mp-error" role="alert">{errorMsg}</p>;
   const seatList = (hostId: string, editable: boolean) => (

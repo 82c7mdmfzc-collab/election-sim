@@ -8,6 +8,7 @@ import { haptic } from '../utils/haptics';
 import { notifyInfo } from '../utils/toast';
 import type { PendingPurchase } from '../game/types';
 import { MapView } from './MapView';
+import { EmblemStamp } from '../ui/Emblem';
 import { RecapRail } from './Recap';
 import { useRecap } from './useRecap';
 import { GuideCard } from './Guide';
@@ -29,7 +30,7 @@ function RecapBoard({ menu }: { menu: MenuActions }) {
   return (
     <div className="bd bd--recap" onClick={recap.done ? undefined : recap.skip}>
       <RaceBar me={me.id} onPlayer={() => {}} onMenu={menu.onHome} />
-      <main className="bd-map"><MapView tiles={recap.tiles} /></main>
+      <main className="bd-map"><MapView tiles={recap.tiles}>{recap.stamp && <EmblemStamp key={recap.at} {...recap.stamp} />}</MapView></main>
       <RecapRail me={me} {...recap} waiting={guest} onNext={() => { AudioManager.play('click'); confirm(); }} />
     </div>
   );

@@ -44,8 +44,8 @@ export function GameShell({ onHome, onNewGame }: { onHome: () => void; onNewGame
         <ConfirmDialog
           message={multiplayerMode === 'online'
             ? 'Leave this online game? You will forfeit the match.'
-            : 'Abandon this campaign? Your saved game will be lost. Choose Home to save it for later.'}
-          confirmLabel={confirmExit === 'new' ? 'Start new game' : 'Abandon campaign'}
+            : confirmExit === 'new' ? 'Start a new campaign? This one ends here and cannot be resumed.' : 'Concede? This campaign ends here. To finish it later, choose Save and leave instead.'}
+          confirmLabel={confirmExit === 'new' ? 'Start new' : 'Concede'}
           cancelLabel="Keep playing"
           onCancel={() => setConfirmExit(null)}
           onConfirm={() => {

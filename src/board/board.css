@@ -219,3 +219,15 @@
 
 /* Hawaii is smaller than its name, so the name sits on the water. */
 .mv-l.at-sea text { fill: var(--paper) !important; }
+
+/* Whole chips only: ones that do not fit wrap out of sight instead of being cut in half. */
+.rl-chips { flex-wrap: wrap; overflow: hidden !important; max-height: 44px; }
+.pv-top dl { padding-right: 6px; }
+@media (max-width: 700px) { .rl-pick { font-size: 14px !important; } .rl-ability .rl-lede { font-size: 14px; } }
+
+.rc u { white-space: nowrap; }
+
+/* ── Ability stamp on the map ── */
+.stamp-in { fill: none; stroke: #fff; stroke-width: 2.5; stroke-dasharray: 3 4; opacity: .7; }
+.stamp { animation: stamp .34s cubic-bezier(.2, 1.5, .5, 1) both; } @keyframes stamp { from { transform: scale(2.4) rotate(-14deg); opacity: 0; } to { transform: rotate(-6deg); } }
+.stamp-ring { fill: none; stroke-width: 7; animation: stamp-ring .7s .2s ease-out both; } @keyframes stamp-ring { from { transform: scale(.9); opacity: .9; } to { transform: scale(2.3); opacity: 0; } }

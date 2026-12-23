@@ -39,16 +39,17 @@ if (!isMainThread) {
       next();
     }
   });
-  if (name === 'tune') {
+  if (name === 'tune' || name === 'tune-quick') {
     // Nudge each candidate's round income toward an even record. Tuning seeds only.
-    const { ROUND_INCOME } = await import(pathToFileURL(file));
-    let income = { ...ROUND_INCOME };
+    const quick = name === 'tune-quick';
+    const { ROUND_INCOME, QUICK_INCOME } = await import(pathToFileURL(file));
+    let income = { ...(quick ? QUICK_INCOME : ROUND_INCOME) };
     for (let round = 0; round < Number(json ?? 5); round++) {
-      const out = await run([...plan('cast', Number(games)), ...plan('castmed', Number(games))].map((j) => ({ ...j, income, seedBase: j.seedBase + round * 37 })));
+      const out = await run((quick ? plan('tunequick', Number(games)) : [...plan('cast', Number(games)), ...plan('castmed', Number(games))]).map((j) => ({ ...j, income, seedBase: j.seedBase + round * 37 })));
       const won = {}; const played = {};
       for (const s of out) for (const r of s.results) { for (const x of s.job.seats) { const c = x.split(':')[1]; played[c] = (played[c] ?? 0) + 1; } const c = r.winner.split(':')[1]; won[c] = (won[c] ?? 0) + 1; }
       console.log(round, Object.keys(income).map((c) => `${c} ${income[c]}:${Math.round((won[c] ?? 0) / played[c] * 100)}%`).join('  '));
-      const step = 90 * Math.pow(0.8, round);
+      const step = (quick ? 130 : 90) * Math.pow(0.8, round);
       income = Object.fromEntries(Object.entries(income).map(([c, v]) => [c, Math.round(v + step * (0.5 - (won[c] ?? 0) / played[c]))]));
     }
     console.log(JSON.stringify(income));
@@ -68,10 +69,10 @@ if (!isMainThread) {
     const lop = mine.filter((s) => s.job.seats.length === 2 && Math.max(...s.job.seats.map((n) => s.results.filter((r) => r.winner === n).length)) / s.results.length >= 0.9).length;
     const by = {}; for (const r of all) by[r.decidedBy] = (by[r.decidedBy] ?? 0) + 1;
     const seat = {}; for (const r of all) seat[r.winnerSeat] = (seat[r.winnerSeat] ?? 0) + 1;
-    rows.push({ v, n: all.length, rounds: `${q(all.map((r) => r.rounds), 0.5)}/${q(all.map((r) => r.rounds), 0.9)}`, timeout: pct(mean(all.map((r) => +r.timedOut))), outright: pct(mean(all.map((r) => +r.outright))), extra: mean(all.map((r) => r.extra)).toFixed(2), needsExtra: pct(mean(all.map((r) => +(r.extra > 0)))), lastLead: pct(mean(all.map((r) => r.lastLead))), comeback: pct(mean(all.map((r) => +r.comeback))), margin: Math.round(mean(all.map((r) => r.margin))), unclaimed: Math.round(mean(all.map((r) => r.unclaimed))), clashes: mean(all.map((r) => r.clashes)).toFixed(1), lateSwing: Math.round(mean(all.map((r) => r.lateSwing))), lopsided: `${lop}/${mine.length}`, by: Object.entries(by).map(([k, c]) => `${k} ${pct(c / all.length)}`).join(' '), pairs: mine.length <= 12 ? mine.filter((s) => s.job.seats.length === 2 && s.job.seats[0] !== s.job.seats[1]).map((s) => `${s.job.seats.join(' v ')} ${pct(s.results.filter((r) => r.winner === s.job.seats[0]).length / s.results.length)}`).join('  ') : '', seats: Object.values(seat).map((c) => pct(c / all.length)).join('/'), wins: Object.entries(played).map(([k, c]) => `${k} ${pct((wins[k] ?? 0) / c)}`).join('  ') });
+    rows.push({ v, n: all.length, stops: mean(all.map((r) => r.stops)).toFixed(1), rounds: `${q(all.map((r) => r.rounds), 0.5)}/${q(all.map((r) => r.rounds), 0.9)}`, timeout: pct(mean(all.map((r) => +r.timedOut))), outright: pct(mean(all.map((r) => +r.outright))), extra: mean(all.map((r) => r.extra)).toFixed(2), needsExtra: pct(mean(all.map((r) => +(r.extra > 0)))), lastLead: pct(mean(all.map((r) => r.lastLead))), comeback: pct(mean(all.map((r) => +r.comeback))), margin: Math.round(mean(all.map((r) => r.margin))), unclaimed: Math.round(mean(all.map((r) => r.unclaimed))), clashes: mean(all.map((r) => r.clashes)).toFixed(1), lateSwing: Math.round(mean(all.map((r) => r.lateSwing))), lopsided: `${lop}/${mine.length}`, by: Object.entries(by).map(([k, c]) => `${k} ${pct(c / all.length)}`).join(' '), pairs: mine.length <= 12 ? mine.filter((s) => s.job.seats.length === 2 && s.job.seats[0] !== s.job.seats[1]).map((s) => `${s.job.seats.join(' v ')} ${pct(s.results.filter((r) => r.winner === s.job.seats[0]).length / s.results.length)}`).join('  ') : '', seats: Object.values(seat).map((c) => pct(c / all.length)).join('/'), wins: Object.entries(played).map(([k, c]) => `${k} ${pct((wins[k] ?? 0) / c)}`).join('  ') });
   }
   if (json) writeFileSync(json, JSON.stringify(rows, null, 1));
-  for (const r of rows) console.log(`\n${r.v}  n=${r.n}\n  rounds ${r.rounds} timeout ${r.timeout} | outright270 ${r.outright} needsExtra ${r.needsExtra} avgExtra ${r.extra} | ${r.by}\n  lastLead ${r.lastLead} comeback ${r.comeback} margin ${r.margin} lateSwing ${r.lateSwing} unclaimed ${r.unclaimed} clashes ${r.clashes} lopsided ${r.lopsided} seats ${r.seats}\n  ${r.wins}${r.pairs ? `\n  ${r.pairs}` : ''}`);
+  for (const r of rows) console.log(`\n${r.v}  n=${r.n}\n  rounds ${r.rounds} timeout ${r.timeout} | outright270 ${r.outright} needsExtra ${r.needsExtra} avgExtra ${r.extra} | ${r.by}\n  stops ${r.stops} lastLead ${r.lastLead} comeback ${r.comeback} margin ${r.margin} lateSwing ${r.lateSwing} unclaimed ${r.unclaimed} clashes ${r.clashes} lopsided ${r.lopsided} seats ${r.seats}\n  ${r.wins}${r.pairs ? `\n  ${r.pairs}` : ''}`);
   console.log(`\n${((Date.now() - started) / 1000).toFixed(1)}s`);
   process.exit(0);
 }

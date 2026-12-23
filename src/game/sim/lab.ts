@@ -35,6 +35,8 @@ export interface LabResult {
   secured: number;
   /** Largest number of votes that moved in one of the last two rounds. */
   lateSwing: number;
+  /** Different places a campaign spends in per round: a stand-in for how long a turn takes. */
+  stops: number;
 }
 
 export function playMatch(seats: LabSeat[], seed: number, opts: LabOptions): LabResult {
@@ -50,6 +52,7 @@ export function playMatch(seats: LabSeat[], seed: number, opts: LabOptions): Lab
   const leaders: (string | null)[] = [];
   const history: Record<string, number>[] = [];
   let clashes = 0;
+  let stops = 0, turns = 0;
   let result: ReturnType<typeof tallyElectoralVotes> | null = null;
   let extra = 0;
   let turn = 1;
@@ -58,7 +61,9 @@ export function playMatch(seats: LabSeat[], seed: number, opts: LabOptions): Lab
     state.electionScheduled = rollElection(state, rng);
     const plans: Record<string, ReturnType<typeof buildPlan>['pending']> = {};
     state.players.forEach((p, i) => {
-      if (!p.eliminated) plans[p.id] = buildPlan(state, p.id, seats[i].strategy(state, p.id, rng)).pending;
+      if (p.eliminated) return;
+      plans[p.id] = buildPlan(state, p.id, seats[i].strategy(state, p.id, rng)).pending;
+      stops += new Set(plans[p.id].map((m) => m.kind + m.targetId)).size; turns++;
     });
     const out = resolveTurn(state, plans);
     state = out.state;
@@ -90,6 +95,7 @@ export function playMatch(seats: LabSeat[], seed: number, opts: LabOptions): Lab
     lastLead: last / rounds, comeback: leaders[Math.floor((rounds * 2) / 3) - 1] !== winner,
     margin: ev[0] - (ev[1] ?? 0), unclaimed: 538 - ev.reduce((a, b) => a + b, 0), clashes,
     secured: ALL_STATES.filter((s) => state.securedBy[s.id]).length,
+    stops: stops / Math.max(1, turns),
     lateSwing: Math.max(swing(history.length - 1), swing(history.length - 2)),
   };
 }

@@ -98,7 +98,7 @@ export function buildLobbyGameStateFromWaiting(
     if (!candidate || seenCandidates.has(wp.candidateId)) return null;
     if (typeof wp.id !== 'string' || typeof wp.name !== 'string') return null;
     seenCandidates.add(wp.candidateId);
-    const base = playerFromCandidate(candidateForRules(candidate, v2 ? 2 : 1), { id: wp.id, name: wp.name });
+    const base = playerFromCandidate(candidateForRules(candidate, v2 ? 2 : 1, waiting.mode), { id: wp.id, name: wp.name });
     if (wp.isBot) {
       if (!wp.botDifficulty || !ALLOWED_BOT_DIFFICULTIES.has(wp.botDifficulty)) return null;
       players.push({ ...base, isBot: true, botDifficulty: wp.botDifficulty });

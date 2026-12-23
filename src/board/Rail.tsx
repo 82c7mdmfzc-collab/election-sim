@@ -3,6 +3,7 @@
  * middle swapping between the plan, a state, coalitions, networks and campaigns.
  * Nothing ever covers the map.
  */
+import { Emblem } from '../ui/Emblem';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ARCHETYPES, abilityOf } from '../game/abilities';
 import { CANDIDATE_MAP, groupImageUrl } from '../game/candidates';
@@ -303,7 +304,7 @@ function AbilityCard({ me, onArm, armed }: { me: PlayerState; onArm: () => void;
   return (
     <button type="button" className={`abil${planned ? ' is-planned' : ''}${armed ? ' is-armed' : ''}`} disabled={!can}
       onClick={() => { if (planned) { AudioManager.play('quit'); store.cancelAllocation('ability', planned.targetId); } else { AudioManager.play('click'); onArm(); } }}>
-      <i className={`sig sig--${ab.archetype}`} aria-hidden />
+      <Emblem id={me.candidateId} />
       <span><strong>{ab.name}</strong><small>{planned ? `${planned.targetId ? STATE_MAP[planned.targetId].name : 'Planned'}. Tap to cancel` : armed ? 'Choose a state on the map' : 'Once per campaign'}</small></span>
     </button>
   );
@@ -314,7 +315,7 @@ function AbilityView({ me, onClose, onUse }: { me: PlayerState; onClose: () => v
   return (
     <div className="rl-body rl-ability">
       <Head title={ab.name} sub={a.label} onClose={onClose} />
-      <div className={`sig sig--big sig--${ab.archetype}`} aria-hidden />
+      <Emblem id={me.candidateId} big />
       <p className="rl-lede">{a.effect}</p>
       <p className="rl-note">You can use this once in the whole campaign.</p>
       {a.target === 'state'
@@ -440,7 +441,7 @@ export function Rail({ me, view, setView, timer, news, live, menu }: { menu: Men
       {view.kind === 'player' && <PlayerView id={view.id} me={me} onClose={home} />}
       {view.kind === 'ability' && <AbilityView me={me} onClose={home} onUse={() => { if (move('ability', '', 0)) setView({ kind: 'plan' }); }} />}
       {view.kind === 'menu' && <MenuView onClose={home} {...menu} />}
-      <Commit key={`${turn}${me.id}`} me={me} plan={plan} unspent={funds.cash} timer={timer} />
+      {view.kind !== 'menu' && <Commit key={`${turn}${me.id}`} me={me} plan={plan} unspent={funds.cash} timer={timer} />}
     </aside>
   );
 }

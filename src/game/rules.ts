@@ -64,7 +64,7 @@ export const RULES_STANDARD: Ruleset = {
 
 export const RULES_QUICK: Ruleset = {
   ...RULES_STANDARD, electionRound: 8, headlineRounds: [5],
-  startingCashMult: 1.6, incomeMult: 1.8, coalitionMult: 0.6,
+  startingCashMult: 1.2, incomeMult: 1, coalitionMult: 0.6,
 };
 
 /** The newest rules this build can play. Lobbies stamped higher must be refused. */
