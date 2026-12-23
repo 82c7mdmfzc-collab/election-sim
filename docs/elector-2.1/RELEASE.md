@@ -1,6 +1,6 @@
 # Releasing Elector 2.1
 
-Nothing here has been done. The work is on the local branch `elector-2.1`: not pushed, deployed or uploaded.
+Released on 23 December 2026: backend, website and TestFlight (2.1, build 8). The App Store and Google Play releases, and everything unticked below, are still to do.
 
 > **Merging to `main` deploys everything at once.** The site, `deploy-db.yml` (SQL) and `deploy-functions.yml` all start together, in no fixed order. 2.1 needs an order, so follow the steps below before you merge.
 
@@ -46,7 +46,7 @@ Hold the release if two of five cannot answer 2 or 3, or if nobody beats Easy by
 
 ## 4. Stores
 
-- [ ] Choose the version. It is still 1.2.1 here. Raise the build number
+- [x] Version 2.1, iOS build 8. Raise the Android build number when building it
 - [x] New app icon approved and applied to every app ([master](art/app-icon-1024.png)). Upload the same file as the Play listing icon at 512×512
 - [ ] New screenshots and description. See [ART_SPEC.md](ART_SPEC.md)
 - [ ] Have someone review the use of real politicians for each store and country

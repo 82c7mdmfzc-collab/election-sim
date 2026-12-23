@@ -90,12 +90,12 @@ check('and players cannot read the table it is kept in', /permission denied/.tes
 const stored = await d.db.transaction(async (tx) => { await tx.exec('set local role service_role'); return (await tx.query('select turn, pending from public.lobby_plans')).rows; });
 check('The server reads the latest plan for the round, once', stored.length === 1 && stored[0].turn === 4 && stored[0].pending[0].targetId === 'PA', JSON.stringify(stored));
 check('A player cannot submit directly or for someone else', /permission denied/.test((await d.as(guest, 'select public.submit_turn_pending($1, $2, $3, $4)', [r3.id, me, '[]', guest])).error ?? '') && await d.db.query('select public.submit_turn_pending($1, $2, $3, $4)', [r3.id, me, '[]', guest]).then(() => false, (e) => /another player/.test(e.message)));
-const anon = await d.db.transaction(async (tx) => { await tx.exec('set local role anon'); return tx.query('select public.online_rules_version()').then(() => 'allowed', (e) => e.message); }).catch((e) => e.message);
+const anon = await d.db.transaction(async (tx) => { await tx.exec('set local role anon'); await tx.query('select public.online_rules_version()'); return 'allowed'; }).catch((e) => e.message);
 check('Signed-out callers cannot use the new functions', /permission denied/.test(anon), anon);
 await d.db.exec(now).then(() => check('The file can be run twice', true), (e) => check('The file can be run twice', false, e.message));
 
-// The upgrade itself: today's released schema, with a room open, then this file on top.
-const released = execFileSync('git', ['show', 'main:supabase/lobbies.sql'], { encoding: 'utf8' });
+// The upgrade itself: the schema released before 2.1, with a room open, then this file on top.
+const released = execFileSync('git', ['show', 'a4fa76c:supabase/lobbies.sql'], { encoding: 'utf8' });
 const u = await database(released);
 const [h, g] = await Promise.all([u.user(), u.user()]);
 const [open] = await host(u, h, { rulesVersion: 2, mode: 'quick' });
