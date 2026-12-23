@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Elector",
-  "version": "1.2.1",
+  "version": "2.1.0",
 
   "identifier": "com.playelector.app",
 
@@ -85,7 +85,7 @@
 
     "iOS": {
       "minimumSystemVersion": "15.0",
-      "bundleVersion": "6",
+      "bundleVersion": "7",
       "infoPlist": "Info.ios.plist"
     },
 
